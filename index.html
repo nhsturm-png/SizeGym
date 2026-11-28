@@ -751,15 +751,15 @@ function cbSim(path, i0, a, acts){
   const sp = S.spread, P0 = path.p[i0]; let lots = [P0 + sp/2], lvl = 0;
   for (let k = i0 + 1; k < path.n; k++){
     const v = path.p[k], avg = lots.reduce((x, y) => x + y, 0)/lots.length;
-    if (v - sp/2 >= avg + CB_TAKE*a) return {pnl: lots.reduce((s, e) => s + (v - sp/2 - e), 0), units: lots.length, how: 'came back'};
-    if (v <= P0 - CB_FORCED*a) return {pnl: lots.reduce((s, e) => s + (v - sp/2 - e), 0), units: lots.length, how: 'forced out at -0.45'};
+    if (v - sp/2 >= avg + CB_TAKE*a) return {pnl: lots.reduce((s, e) => s + (v - sp/2 - e), 0), units: lots.length, how: (lots.length > 1 ? 'added ' + (lots.length - 1) + 'x, ' : '') + 'out on the bounce'};
+    if (v <= P0 - CB_FORCED*a) return {pnl: lots.reduce((s, e) => s + (v - sp/2 - e), 0), units: lots.length, how: 'never stopped: forced out far below'};
     while (lvl < CB_ZONES.length && v <= P0 - CB_ZONES[lvl]*a){
       const act = acts[lvl] || 'HOLD'; lvl++;
-      if (act === 'OUT') return {pnl: lots.reduce((s, e) => s + (v - sp/2 - e), 0), units: lots.length, how: 'got out at ' + CB_NAMES[lvl-1]};
+      if (act === 'OUT') return {pnl: lots.reduce((s, e) => s + (v - sp/2 - e), 0), units: lots.length, how: (lots.length > 1 ? 'added ' + (lots.length - 1) + 'x, ' : '') + 'out at ' + (lvl - 1 >= 3 ? 'the line' : CB_NAMES[lvl-1])};
       if (act === 'ADD') lots.push(v + sp/2);
     }
   }
-  const v = path.p[path.n - 1]; return {pnl: lots.reduce((s, e) => s + (v - sp/2 - e), 0), units: lots.length, how: 'time up (90 min)'};
+  const v = path.p[path.n - 1]; return {pnl: lots.reduce((s, e) => s + (v - sp/2 - e), 0), units: lots.length, how: 'still in after 90 min'};
 }
 async function startCB(){
   let pool; try { pool = await cbLoad(); } catch(e){ alert('The real moments could not be unpacked on this browser.'); return; }
@@ -831,16 +831,18 @@ function cbFinish(k, how){
   const r = CB.r; cancelAnimationFrame(CB.raf); r.cur = k; const v = r.path.p[k];
   r.pnl = r.lots.reduce((s, e) => s + (v - S.spread/2 - e), 0); r.how = how; r.done = true; cbDraw();
   const reachedLine = r.path.p.slice(r.c.i).some(x => x <= r.P0 - 0.30*r.a);
-  const backFirst = (() => { for (let i = r.c.i + 1; i < r.path.n; i++){ if (r.path.p[i] >= r.P0) return true; if (r.path.p[i] <= r.P0 - 0.30*r.a) return false; } return false; })();
+  const backFirst = (() => {          // from the first touch of zone 1 (as in the 78% / 22% odds): back to the set-up price, or the line first?
+    let i = r.c.i + 1; while (i < r.path.n && r.path.p[i] > r.P0 - CB_ZONES[0]*r.a) i++;
+    for (; i < r.path.n; i++){ if (r.path.p[i] >= r.P0) return true; if (r.path.p[i] <= r.P0 - 0.30*r.a) return false; } return false; })();
   const pol = {rule: ['ADD','ADD','ADD','OUT','OUT'], always: ['ADD','ADD','ADD','ADD','ADD'], never: ['HOLD','HOLD','HOLD','OUT','OUT']};
   const res = {}; for (const k2 in pol) res[k2] = cbSim(r.path, r.c.i, r.a, pol[k2]);
   r.reachedLine = reachedLine; r.backFirst = backFirst; r.res = res; CB.rounds.push(r);
   const ok = r.breaks === 0;
   $('cbVerdict').innerHTML = (ok ? '<span class="up">Rule kept</span>' : '<span class="dn">Rule broken: ' + r.breaks + ' x past the line without getting out</span>') +
     ' &nbsp; <span class="' + cls(r.pnl) + '">' + money(r.pnl) + ' pts x units</span>';
-  $('cbWhy').textContent = how + '. ' + (backFirst ? 'This one came back to the set-up price before the line.' : 'This one went to the line before it came back - the 1 in 5.');
-  const box = (name, x, mine) => '<div class="' + (mine ? 'mine' : '') + '">' + name + '<b class="' + cls(x.pnl) + '">' + money(x.pnl) + '</b><span style="font-size:12px;color:var(--dim)">max ' + x.units + ' units</span></div>';
-  $('cbOut').innerHTML = box('You', {pnl: r.pnl, units: r.lots.length}, true) + box('Rule', res.rule) + box('Always add', res.always) + box('Never add', res.never);
+  $('cbWhy').textContent = how + '. ' + (backFirst ? 'After zone 1 this one came back to the set-up price before the line.' : 'After zone 1 this one went to the line before it came back to the set-up price - the 1 in 5.');
+  const box = (name, x, mine) => '<div class="' + (mine ? 'mine' : '') + '">' + name + '<b class="' + cls(x.pnl) + '">' + money(x.pnl) + '</b><span style="font-size:12px;color:var(--dim)">' + x.units + ' unit' + (x.units > 1 ? 's' : '') + '<br>' + x.how + '</span></div>';
+  $('cbOut').innerHTML = box('You', {pnl: r.pnl, units: r.lots.length, how: how.replace('you got out at ', 'out at ').replace('came back - out with profit', 'out on the bounce')}, true) + box('Rule', res.rule) + box('Always add', res.always) + box('Never add', res.never);
   $('cbNext').textContent = CB.n >= NCB ? 'RESULT' : 'NEXT';
   $('cbReveal').classList.remove('hide');
 }
