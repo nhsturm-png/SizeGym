@@ -97,7 +97,7 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
     <button class="mbtn money" onclick="startCB()">Come back or not
       <span>Real moments 2024-26: you are long from a SET-UP and it goes against you. At each zone: ADD, HOLD or GET OUT. Rule: no adds past the 80-pt line (0.30 x avg range) - get out there. About 1 in 5 of these never come back first. 10 rounds.</span></button>
     <button class="mbtn money" onclick="startEntry()">Swing entry
-      <span>A swing up starts. Buy EARLY, MID-WAY or LATE (or wait it out), then 20 market minutes of HOLD / ADD / EXIT every 2 minutes. Big picture on top, close-up below. Goal: few big wins, small losses. 8 rounds.</span></button>
+      <span>A swing up starts. Buy EARLY, MID-WAY or LATE (or wait it out), then 20 market minutes of HOLD / ADD / EXIT every 2 minutes (max 4 units). Big picture on top, close-up below. Goal: few big wins, small losses. 8 rounds.</span></button>
     <button class="mbtn money" onclick="startSession('losing')">Losing day
       <span>You start the day down. The job: get to the close without hitting the stop. Stepping back scores. 2 hours of market.</span></button>
     <button class="mbtn money" onclick="startSession('sprint')">Sprint: 20 minutes
@@ -823,7 +823,7 @@ function showStats(){
 }
 function exportCsv(){
   const cols = ['when','type','mode','pnl','start','disc','trades','wins','end','low','high','score','max','pct','right','bigWhenLosing',
-                'piece','rule','always','breaks','tail','losses','avgWin','avgLoss','bigWins','early','midway','late','skips'];
+                'piece','rule','always','breaks','tail','losses','avgWin','avgLoss','bigWins','early','midway','late','skips','lossAdds'];
   const csv = cols.join(',') + '\n' + HIST.map(h => cols.map(c => h[c] === undefined ? '' : h[c]).join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'}));
   a.download = 'SizeGym_history_' + new Date().toISOString().slice(0,10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
@@ -968,7 +968,7 @@ function cbEnd(){
 // =====================================================================================================
 // SWING ENTRY: a swing up off the 30-min low. Entry levels = 1 / 2 / 3 x the average 5-min range (last 90 min)
 // above that low (about +25 / +50 / +75 pts on your data). Then 20 market minutes, a decision every 2 minutes.
-// Adding is only allowed on a winning trade (build big wins); no adds to a loser - that's Come back's job.
+// Adding is allowed on a winner or a loser (max 4 units); adds below your average are counted in the results.
 // =====================================================================================================
 const NEN = 8, EN_HOLD = 120, EN_CHECK = 12, EN_MAXU = 4, EN_WAIT = 180, EN_NAMES = ['EARLY', 'MID-WAY', 'LATE'];
 let EN = null;
@@ -990,7 +990,7 @@ function enFind(){
         wEnd[k] = Math.min(j, n - 1);
       }
       const bench = at.map(st => st === null ? null : q[Math.min(n - 1, st + EN_HOLD)] - q[st] - S.spread);
-      return {path, q, n, L, Ls, a, lv, at, wEnd, bench, cur: Math.max(0, s - 60), phase: 'lead', lvl: 0, lots: [], entryK: null, entryS: null, endS: null, adds: 0, pnl: 0, traded: false, done: false};
+      return {path, q, n, L, Ls, a, lv, at, wEnd, bench, cur: Math.max(0, s - 60), phase: 'lead', lvl: 0, lots: [], entryK: null, entryS: null, endS: null, adds: 0, lossAdds: 0, lossAddPnl: 0, pnl: 0, traded: false, done: false};
     }
   }
   return null;
@@ -1035,8 +1035,8 @@ function enAskManage(){
   const o = enOpen(r), min = Math.round((r.cur - r.entryS)/6);
   $('enAsk').innerHTML = min + ' of 20 min. Long ' + r.lots.length + ', open <span class="' + cls(o) + '">' + money(o) + ' pts</span>. HOLD, ADD or EXIT?';
   $('enSub').textContent = r.q[r.cur] < r.L ? 'Below the 30-min low: the swing idea is wrong here.' : 'The 30-min low at ' + r.L.toFixed(1) + ' is where the swing idea is wrong.';
-  const canAdd = o > 0 && r.lots.length < EN_MAXU;
-  $('enAdd').disabled = !canAdd; $('enAdd').textContent = r.lots.length >= EN_MAXU ? 'MAX ' + EN_MAXU : (o > 0 ? 'ADD 1' : 'ADD (winners only)');
+  const canAdd = r.lots.length < EN_MAXU;
+  $('enAdd').disabled = !canAdd; $('enAdd').textContent = canAdd ? (o > 0 ? 'ADD 1' : 'ADD 1 (below avg)') : 'MAX ' + EN_MAXU;
   enPanels('enManage');
 }
 function enPlayManage(){
@@ -1066,7 +1066,7 @@ function enAct(a){
   }
   if (r.phase === 'manage' && !$('enManage').classList.contains('hide')){
     if (a === 'EXIT'){ enFinish('You exited after ' + Math.round((r.cur - r.entryS)/6) + ' min', true); return; }
-    if (a === 'ADD'){ if (enOpen(r) <= 0 || r.lots.length >= EN_MAXU) return; r.lots.push(r.q[r.cur] + S.spread/2); r.adds++; }
+    if (a === 'ADD'){ if (r.lots.length >= EN_MAXU) return; if (enOpen(r) <= 0) r.lossAdds++; r.lots.push(r.q[r.cur] + S.spread/2); r.adds++; }
     if (a === 'ADD' || a === 'HOLD') enPlayManage();
   }
 }
@@ -1083,7 +1083,7 @@ function enFinish(how, traded){
   else if (r.pnl >= -a) v = '<span class="wh">Small loss ' + money(r.pnl) + ' - fine</span>';
   else v = '<span class="dn">Loss too big ' + money(r.pnl) + '</span>';
   $('enVerdict').innerHTML = v + ' <span style="font-size:15px;color:var(--dim)">pts x units = ' + money(r.pnl*S.min) + ' &pound;</span>';
-  $('enWhy').textContent = how + '.' + (traded ? ' Bought ' + EN_NAMES[r.entryK].toLowerCase() + (r.adds ? ', added ' + r.adds + 'x on the way' : '') + '.' : '') +
+  $('enWhy').textContent = how + '.' + (traded ? ' Bought ' + EN_NAMES[r.entryK].toLowerCase() + (r.adds ? ', added ' + r.adds + 'x' + (r.lossAdds ? ' (' + r.lossAdds + ' below your average)' : '') : '') + '.' : '') +
     ' Here a big win is +' + Math.round(2*a) + ' or more, a small loss is up to -' + Math.round(a) + ' (one 5-min range).' + (EN.locked ? ' LOCKOUT: ' + S.lockLoss + ' lost from your best today - the set ends here.' : '');
   const box = (name, x, mine) => '<div class="' + (mine ? 'mine' : '') + '">' + name + (x === null ? '<b class="wh">-</b><span style="font-size:12px;color:var(--dim)">never came</span>' : '<b class="' + cls(x) + '">' + money(x) + '</b>') + '</div>';
   $('enOut').innerHTML = box('You', r.pnl, true) + box('Early', r.bench[0]) + box('Mid-way', r.bench[1]) + box('Late', r.bench[2]);
@@ -1114,7 +1114,8 @@ function enEnd(){
   const big = T.filter(r => r.pnl >= 2*r.a).length, bigL = T.filter(r => r.pnl < -r.a).length;
   const by = k => T.filter(r => r.entryK === k).length;
   const rec = {when: new Date().toISOString().slice(0,16).replace('T',' '), type: 'entry', mode: 'swing', pnl: Math.round(EN.tot), trades: T.length, wins: W.length, losses: Lo.length,
-               avgWin: Math.round(mean(W, r => r.pnl)), avgLoss: Math.round(mean(Lo, r => r.pnl)), bigWins: big, early: by(0), midway: by(1), late: by(2), skips: R.length - T.length};
+               avgWin: Math.round(mean(W, r => r.pnl)), avgLoss: Math.round(mean(Lo, r => r.pnl)), bigWins: big, early: by(0), midway: by(1), late: by(2), skips: R.length - T.length, lossAdds: sum(T, r => r.lossAdds)};
+  const LA = T.filter(r => r.lossAdds > 0);
   if (R.length){ HIST.push(rec); saveHist(); }
   const row = (n, v) => '<tr><td>' + n + '</td><td class="' + cls(v) + '">' + money(v) + '</td><td class="' + cls(v) + '">' + money(v*S.min) + '</td></tr>';
   const bsum = k => sum(R, r => r.bench[k] || 0);
@@ -1126,10 +1127,11 @@ function enEnd(){
      + '<tr><td>Average win</td><td class="up">' + money(mean(W, r => r.pnl)) + '</td></tr>'
      + '<tr><td>Average loss</td><td class="dn">' + money(mean(Lo, r => r.pnl)) + '</td></tr>'
      + '<tr><td>Biggest win / loss</td><td><span class="up">' + money(T.length ? Math.max(...T.map(r => r.pnl)) : 0) + '</span> / <span class="dn">' + money(T.length ? Math.min(...T.map(r => r.pnl)) : 0) + '</span></td></tr>'
+     + '<tr><td>Adds below your average (rounds / their result)</td><td>' + rec.lossAdds + ' (' + LA.length + ' / <span class="' + cls(sum(LA, r => r.pnl)) + '">' + money(sum(LA, r => r.pnl)) + '</span>)</td></tr>'
      + '<tr><td>Bought early / mid-way / late</td><td>' + by(0) + ' / ' + by(1) + ' / ' + by(2) + '</td></tr></table></div>';
   h += '<div class="card"><table><tr><th>Same ' + R.length + ' swings</th><th>pts x units</th><th>&pound;</th></tr>' + row('You', EN.tot) + row('Always buy early, hold 20 min', bsum(0)) + row('Always buy mid-way, hold 20 min', bsum(1)) + row('Always buy late, hold 20 min', bsum(2)) + '</table></div>';
-  h += '<div class="card log"><b>Round by round</b><br>' + R.map((r, i) => '<span class="pill ' + cls(r.pnl) + '">' + (i+1) + '</span>' + (r.traded ? EN_NAMES[r.entryK].toLowerCase() + (r.adds ? ' +' + r.adds + ' adds' : '') + ', ' : '') + r.how + ': <b class="' + cls(r.pnl) + '">' + money(r.pnl) + '</b>').join('<br>') + '</div>';
-  h += '<div class="card log">The goal: a few <b>big wins</b> (2 x the 5-min range or more, built by adding to a winner) and losses no bigger than one 5-min range. Buying early is cheaper but fails more often; buying late is safer but leaves less room. Holding from the early buy breaks even on average in your data, so the edge has to come from how you manage the trade.</div>';
+  h += '<div class="card log"><b>Round by round</b><br>' + R.map((r, i) => '<span class="pill ' + cls(r.pnl) + '">' + (i+1) + '</span>' + (r.traded ? EN_NAMES[r.entryK].toLowerCase() + (r.adds ? ' +' + r.adds + ' adds' + (r.lossAdds ? ' (' + r.lossAdds + ' below avg)' : '') : '') + ', ' : '') + r.how + ': <b class="' + cls(r.pnl) + '">' + money(r.pnl) + '</b>').join('<br>') + '</div>';
+  h += '<div class="card log">The goal: a few <b>big wins</b> (2 x the 5-min range or more, built by adding) and losses no bigger than one 5-min range. Buying early is cheaper but fails more often; buying late is safer but leaves less room. Holding from the early buy breaks even on average in your data, so the edge has to come from how you manage the trade.</div>';
   $('rTitle').textContent = 'Swing entry'; $('rBody').innerHTML = h; $('rAgain').onclick = startEntry;
   show('sResult');
 }
