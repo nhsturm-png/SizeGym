@@ -20,6 +20,10 @@
   Laptop NumPad keys:  1 SELL   3 BUY   2 EXIT all   5 STEP BACK   7/8/9 size S/M/L   0 pause   +/- speed
   Size Call drill:     2 EXIT / STAY OUT   7 SMALL   9 BIG   0 or Enter = next
   Come back or not:    2 GET OUT   5 HOLD   8 ADD   0 or Enter = next   (real SET-UP moments, ComeBack data built in)
+  Swing entry:         3 BUY   5 WAIT   (entry)   2 EXIT   5 HOLD   8 ADD   (in the trade)   0 or Enter = next
+  3 Dec 2026: 1-hour lockout after losing 300 from the day's best (sessions, Come back, Swing entry; the Size Call
+  drill stays open). No-repeat pieces: sessions and Swing entry never reuse a 20-minute piece until all have been
+  played; the piece numbers are saved in the history (column 'piece').
 -->
 <style>
 :root{
@@ -40,6 +44,8 @@ h2{font-size:20px;margin:14px 0 8px}
 .mbtn{display:block;width:100%;text-align:left;background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:14px;margin:8px 0;font-size:18px;font-weight:700;cursor:pointer}
 .mbtn span{display:block;font-size:14px;font-weight:400;color:var(--dim);margin-top:4px}
 .mbtn:active{background:var(--panel2)}
+.mbtn:disabled{opacity:.35}
+#sEN canvas{min-height:110px}
 .row{display:flex;gap:8px;align-items:center}
 .btn{flex:1;border:none;border-radius:12px;font-size:20px;font-weight:800;padding:16px 4px;cursor:pointer;color:#000;letter-spacing:.5px}
 .btn:disabled{opacity:.3}
@@ -84,18 +90,21 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
 <div class="screen on" id="sMenu">
   <div class="scroll">
     <h1>Size Gym</h1>
-    <div class="sub">Short drills on your own NASDAQ moves. The question is never <i>where</i> to enter, only <b>how big, when to get out, and when to step back</b>.</div>
+    <div class="sub">Short drills on your own NASDAQ moves: <b>how big, when to get out, when to step back</b> - and now <b>where to get in</b>.</div>
+    <div class="card" id="lockBox" style="font-size:15px"></div>
     <button class="mbtn" onclick="startDrill()">Size Call drill
       <span>10 snap decisions: you see the chart, your day and your position. BIG, SMALL or EXIT? Scored against your rules, not the luck of the next 10 minutes. About 3 min.</span></button>
-    <button class="mbtn" onclick="startCB()">Come back or not
+    <button class="mbtn money" onclick="startCB()">Come back or not
       <span>Real moments 2024-26: you are long from a SET-UP and it goes against you. At each zone: ADD, HOLD or GET OUT. Rule: no adds past the 80-pt line (0.30 x avg range) - get out there. About 1 in 5 of these never come back first. 10 rounds.</span></button>
-    <button class="mbtn" onclick="startSession('losing')">Losing day
+    <button class="mbtn money" onclick="startEntry()">Swing entry
+      <span>A swing up starts. Buy EARLY, MID-WAY or LATE (or wait it out), then 20 market minutes of HOLD / ADD / EXIT every 2 minutes. Big picture on top, close-up below. Goal: few big wins, small losses. 8 rounds.</span></button>
+    <button class="mbtn money" onclick="startSession('losing')">Losing day
       <span>You start the day down. The job: get to the close without hitting the stop. Stepping back scores. 2 hours of market.</span></button>
-    <button class="mbtn" onclick="startSession('sprint')">Sprint: 20 minutes
+    <button class="mbtn money" onclick="startSession('sprint')">Sprint: 20 minutes
       <span>One 20-minute piece, full rules. About 30 seconds at 40x.</span></button>
-    <button class="mbtn" onclick="startSession('hour')">One hour
+    <button class="mbtn money" onclick="startSession('hour')">One hour
       <span>Three pieces, full rules. Practise building a buffer and then size.</span></button>
-    <button class="mbtn" onclick="startSession('day')">Full day 09:30 - 16:00
+    <button class="mbtn money" onclick="startSession('day')">Full day 09:30 - 16:00
       <span>The whole session with hard stop, rising floor, scale-outs, freeze and the add-ration. About 10 min at 40x.</span></button>
     <div class="row">
       <button class="mbtn" style="text-align:center" onclick="showStats()">My progress</button>
@@ -113,6 +122,7 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
     <div class="card"><b>1. Hard stop.</b> Day P&L (closed + open) at minus the hard stop: everything closed, the session is over.</div>
     <div class="card"><b>2. Rising floor.</b> Once your best closed result reaches +50, the floor rises by 50% of that best (stop 300, best +400 &rarr; floor -100). Halfway from your best down to the floor your position is halved, three quarters of the way down it is cut to minimum size. At the floor: closed, <b>30 min freeze</b>, then minimum size only, with a second-chance floor 25% of the rise lower. A new best closed result ends minimum-size mode. Hit the second floor and the good day is banked: session over.</div>
     <div class="card"><b>3. Add-ration.</b> Adding to a trade that is showing a loss earns 1 x minimum size per 30 seconds of market time since your last fill. Opening, adding in profit, reducing and closing are free.</div>
+    <div class="card"><b>4. Lockout.</b> Lose 300 (setting) from your best result of the day, counted across Sessions, Come back and Swing entry together: everything closes and those are <b>locked for 1 hour</b> (setting). The Size Call drill stays open. The count starts again after the lockout and every new day. Phone and laptop each keep their own count.</div>
     <div class="card"><b>Discipline score</b> (Sessions): <span class="up">+</span> stepping back when down, sizing up only on a good day in a winning trade, finishing without a stop. <span class="dn">&minus;</span> adding to losers, size above minimum while down on the day, a bigger trade straight after a loss (revenge), scale-outs, floor and stop hits.</div>
     <div class="card"><b>Size Call scoring</b> (your principle: <i>tight when losing, build size patiently when it goes well</i>):<br>
       &bull; Close to the floor/stop (cushion under 25% of the stop): EXIT.<br>
@@ -211,6 +221,38 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
   </div>
 </div>
 
+<!-- ============================== SWING ENTRY ============================== -->
+<div class="screen" id="sEN">
+  <div class="top">
+    <div><div class="lbl">Round</div><div class="big" id="enN">1/8</div></div>
+    <div style="text-align:center"><div class="lbl">Position / open</div><div style="font-size:19px;font-weight:800" id="enPos">flat</div><div style="font-size:13px;color:var(--dim)" id="enAvg"></div></div>
+    <div style="text-align:right"><div class="lbl">Set (pts)</div><div class="big" id="enTot">0</div></div>
+  </div>
+  <div class="card" style="margin:4px 0;padding:8px 12px"><div style="font-size:17px;font-weight:800" id="enAsk"></div><div style="font-size:14px;color:var(--dim)" id="enSub"></div></div>
+  <canvas id="cvMac" style="flex:1"></canvas>
+  <canvas id="cvMic" style="flex:1.4;margin-top:6px"></canvas>
+  <div id="enEntry" class="hide">
+    <div class="row" style="margin:8px 0">
+      <button class="btn b-plain" style="font-size:20px;font-weight:800" onclick="enAct('WAIT')">WAIT</button>
+      <button class="btn b-buy" onclick="enAct('BUY')">BUY 1</button>
+    </div>
+  </div>
+  <div id="enManage" class="hide">
+    <div class="row" style="margin:8px 0">
+      <button class="btn b-out" onclick="enAct('EXIT')">EXIT</button>
+      <button class="btn b-plain" style="font-size:20px;font-weight:800" onclick="enAct('HOLD')">HOLD</button>
+      <button class="btn b-small" id="enAdd" onclick="enAct('ADD')">ADD 1</button>
+    </div>
+  </div>
+  <div id="enReveal" class="hide">
+    <div class="verdict" id="enVerdict"></div>
+    <div style="font-size:15px" id="enWhy"></div>
+    <div class="lbl" style="margin-top:6px">Same swing, other ways (points x units, each held 20 min)</div>
+    <div class="outc" id="enOut"></div>
+    <div class="row" style="margin:4px 0 8px"><button class="btn b-plain" onclick="enStop();show('sMenu')">Stop</button><button class="btn b-buy" id="enNextB" onclick="enNext()">NEXT</button></div>
+  </div>
+</div>
+
 <!-- ============================== RESULT ============================== -->
 <div class="screen" id="sResult">
   <div class="scroll">
@@ -238,6 +280,9 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
     <label class="set">Spread (points)<input id="sSpread" type="number" step="0.1" min="0"></label>
     <label class="set">Start speed<select id="sSpd"></select></label>
     <label class="set">Size Call decision timer<select id="sTimer"><option value="0">off</option><option value="6">6 s</option><option value="8">8 s</option><option value="12">12 s</option></select></label>
+    <label class="set">Lockout after losing (£ from the day's best)<input id="sLockLoss" type="number" step="10" min="50"></label>
+    <label class="set">Lockout length (minutes)<input id="sLockMin" type="number" step="5" min="5" max="240"></label>
+    <div class="sub" id="sLockNote"></div>
     <label class="set">Your own data file<input type="file" id="sFile" accept=".json" style="width:170px"></label>
     <div class="sub">The data file is TrainerChunks.json made by Make_Trainer_Chunks.bat. The data built into this file works without it; a loaded file is used until you close the page.</div>
     <div class="row"><button class="mbtn" style="text-align:center" onclick="saveSettings()">Save</button><button class="mbtn" style="text-align:center" onclick="show('sMenu')">Cancel</button></div>
@@ -265,7 +310,7 @@ loadData(BUILTIN);
 // SETTINGS + STORAGE
 // =====================================================================================================
 const SPEEDS = [5, 10, 20, 40, 60, 100, 150];
-const DEF = {min: 0.5, stop: 300, spread: 1.0, spd: 40, timer: 8};
+const DEF = {min: 0.5, stop: 300, spread: 1.0, spd: 40, timer: 8, lockLoss: 300, lockMin: 60};
 function lsGet(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } }
 function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
 let S = Object.assign({}, DEF, lsGet('sizegym_settings', {}));
@@ -275,11 +320,15 @@ function saveHist(){ lsSet('sizegym_history', HIST.slice(-500)); }
 function showSettings(){
   sMin.value = S.min; sStop.value = S.stop; sSpread.value = S.spread; sTimer.value = S.timer;
   sSpd.innerHTML = SPEEDS.map(v => '<option value="'+v+'"'+(v==S.spd?' selected':'')+'>'+v+'x</option>').join('');
+  sLockLoss.value = S.lockLoss; sLockMin.value = S.lockMin;
+  const L = isLocked(); sLockLoss.disabled = sLockMin.disabled = L;
+  $('sLockNote').textContent = L ? 'The lockout settings can\'t be changed while you are locked out.' : '';
   show('sSettings');
 }
 function saveSettings(){
   S.min = Math.max(0.1, +sMin.value || DEF.min); S.stop = Math.max(10, +sStop.value || DEF.stop);
   S.spread = Math.max(0, +sSpread.value || 0); S.spd = +sSpd.value; S.timer = +sTimer.value;
+  if (!isLocked()){ S.lockLoss = Math.max(50, +sLockLoss.value || DEF.lockLoss); S.lockMin = Math.max(5, Math.min(240, +sLockMin.value || DEF.lockMin)); }
   lsSet('sizegym_settings', S); show('sMenu');
 }
 document.getElementById('sFile').addEventListener('change', e => {
@@ -290,11 +339,48 @@ document.getElementById('sFile').addEventListener('change', e => {
 });
 function clearHistory(){ if (confirm('Delete all saved results?')) { HIST = []; saveHist(); } }
 
+// ---- LOCKOUT: lose S.lockLoss from the day's best (sessions + Come back + Swing entry) -> locked S.lockMin minutes
+let LOCK = lsGet('sizegym_lock', {day: '', net: 0, best: 0, until: 0});
+function todayKey(){ const d = new Date(); return d.getFullYear() + '-' + (d.getMonth()+1) + '-' + d.getDate(); }
+function lockFresh(){ if (LOCK.day !== todayKey()){ LOCK.day = todayKey(); LOCK.net = 0; LOCK.best = 0; } }
+function isLocked(){ return Date.now() < LOCK.until; }
+function lockClock(){ return new Date(LOCK.until).toTimeString().slice(0, 5); }
+function lockRoom(extra){ lockFresh(); const v = LOCK.net + extra; return S.lockLoss - (Math.max(LOCK.best, v) - v); }
+function bookMoney(gbp){                       // returns true if this result started a lockout
+  lockFresh(); LOCK.net += gbp; LOCK.best = Math.max(LOCK.best, LOCK.net); let hit = false;
+  if (LOCK.best - LOCK.net >= S.lockLoss - 1e-9){ LOCK.until = Date.now() + S.lockMin*60000; LOCK.net = 0; LOCK.best = 0; hit = true; }
+  lsSet('sizegym_lock', LOCK); return hit;
+}
+function guardLock(){ if (isLocked()){ show('sMenu'); return true; } return false; }
+function lockCard(){
+  return isLocked() ? '<div class="card" style="border-color:var(--orange);border-width:2px"><b class="dn" style="font-size:19px">Locked until ' + lockClock() + '</b><br>You lost ' + S.lockLoss + ' from your best today. Sessions, Come back and Swing entry are closed for ' + S.lockMin + ' minutes. The Size Call drill stays open.</div>' : '';
+}
+function menuLock(){
+  lockFresh(); const L = isLocked(), box = $('lockBox');
+  document.querySelectorAll('#sMenu .money').forEach(b => b.disabled = L);
+  if (L){ box.style.borderColor = 'var(--orange)'; box.innerHTML = '<b class="dn" style="font-size:18px">Locked: ' + Math.ceil((LOCK.until - Date.now())/60000) + ' min left (until ' + lockClock() + ')</b><br>You lost ' + S.lockLoss + ' from your best today. The Size Call drill is open.'; }
+  else { box.style.borderColor = ''; box.innerHTML = 'Today <b class="' + cls(LOCK.net) + '">' + money(LOCK.net) + '</b>, best ' + money(LOCK.best) + '. Room before the ' + S.lockMin + '-min lockout: <b>' + Math.round(lockRoom(0)) + '</b>'; }
+}
+setInterval(() => { if ($('sMenu').classList.contains('on')) menuLock(); }, 20000);
+
+// ---- NO-REPEAT PIECES: sessions and Swing entry use each 20-minute piece once until all have been played
+let USED = lsGet('sizegym_used', {n: 0, list: []});
+function drawPieces(k){
+  if (USED.n !== D.n) USED = {n: D.n, list: []};
+  const seen = new Set(USED.list), out = [];
+  while (out.length < k){
+    if (seen.size >= D.n){ USED.list = []; seen.clear(); }          // all played: start a new round of pieces
+    const c = Math.floor(Math.random()*D.n);
+    if (!seen.has(c)){ seen.add(c); out.push(c); USED.list.push(c); }
+  }
+  lsSet('sizegym_used', USED); return out;
+}
+
 // =====================================================================================================
 // HELPERS
 // =====================================================================================================
 const $ = id => document.getElementById(id);
-function show(id){ document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); if (id==='sGame'||id==='sDrill'||id==='sCB') setTimeout(resizeCanvases, 0); }
+function show(id){ document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); if (id==='sGame'||id==='sDrill'||id==='sCB'||id==='sEN') setTimeout(resizeCanvases, 0); if (id === 'sMenu') menuLock(); }
 function money(v, sign=true){ const s = Math.round(v) || 0; return (sign && s > 0 ? '+' : '') + s.toLocaleString('en-GB'); }
 function cls(v){ v = Math.round(v); return v > 0.0001 ? 'up' : (v < -0.0001 ? 'dn' : 'wh'); }
 function fmtClock(sec){ const m = Math.floor(sec/60); const h = 9 + Math.floor((30+m)/60); const mm = (30+m)%60; return h + ':' + String(mm).padStart(2,'0'); }
@@ -306,9 +392,10 @@ function gauss(){ let u = 0, v = 0; while(!u) u = Math.random(); while(!v) v = M
 // Build a price path: nChunks random pieces glued together. Returns {t: Float64Array(sec), p: Float64Array}
 // Each 10-second step gets 5 sub-ticks (Brownian bridge) so it moves like a feed.
 const SUB = 5;
-function makePath(nChunks, maxSec){
-  const used = new Set(); const idx = [];
-  while (idx.length < nChunks){ const k = Math.floor(Math.random()*D.n); if (!used.has(k) || used.size >= D.n){ used.add(k); idx.push(k); } }
+function makePath(nChunks, maxSec, fresh){
+  let idx = [];
+  if (fresh) idx = drawPieces(nChunks);
+  else { const used = new Set(); while (idx.length < nChunks){ const k = Math.floor(Math.random()*D.n); if (!used.has(k) || used.size >= D.n){ used.add(k); idx.push(k); } } }
   const steps = nChunks * D.blk; const nT = Math.min(steps, maxSec ? Math.floor(maxSec / D.step) : steps);
   const t = new Float64Array(nT*SUB + 1), p = new Float64Array(nT*SUB + 1);
   let price = Math.round(rnd(19000, 26000)); t[0] = 0; p[0] = price;
@@ -326,25 +413,26 @@ function makePath(nChunks, maxSec){
     }
     price = next;
   }
-  return {t, p, n: j};
+  return {t, p, n: j, pieces: idx};
 }
 
 // =====================================================================================================
 // CHART (1-minute candles, round-number price grid on the right)
 // =====================================================================================================
 function niceStep(range){ const c = [1,2,2.5,5,10,20,25,50,100,200,250,500]; for (const s of c) if (range/s <= 7) return s; return 1000; }
-function drawChart(cv, path, upto, winMin, marks){
+function drawChart(cv, path, upto, winMin, marks, per, title){
+  per = per || 60;
   const dpr = window.devicePixelRatio || 1; const W = cv.clientWidth, H = cv.clientHeight;
   if (cv.width !== Math.round(W*dpr) || cv.height !== Math.round(H*dpr)){ cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr); }
   const g = cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
   if (upto < 1) return;
   const tNow = path.t[upto]; const t0 = Math.max(0, tNow - winMin*60);
-  const m0 = Math.floor(t0/60), m1 = Math.floor(tNow/60);
+  const m0 = Math.floor(t0/per), m1 = Math.floor(tNow/per);
   const cs = [];   // candles
-  let i = upto; while (i > 0 && path.t[i] >= m0*60) i--;
+  let i = upto; while (i > 0 && path.t[i] >= m0*per) i--;
   let cur = null;
   for (let k = i; k <= upto; k++){
-    const m = Math.floor(path.t[k]/60), v = path.p[k];
+    const m = Math.floor(path.t[k]/per), v = path.p[k];
     if (m < m0) continue;
     if (!cur || cur.m !== m){ cur = {m, o: (cur ? cur.c : v), h: v, l: v, c: v}; if (cur.o > cur.h) cur.h = cur.o; if (cur.o < cur.l) cur.l = cur.o; cs.push(cur); }
     else { if (v > cur.h) cur.h = v; if (v < cur.l) cur.l = v; cur.c = v; }
@@ -354,7 +442,7 @@ function drawChart(cv, path, upto, winMin, marks){
   const pad = Math.max((hi-lo)*0.08, 2); lo -= pad; hi += pad;
   const axisW = 58, botH = 18, plotW = W - axisW, plotH = H - botH;
   const y = v => plotH - (v - lo)/(hi - lo)*plotH;
-  const nSlots = Math.max(winMin, m1 - m0 + 1) + 1; const cw = plotW / nSlots;
+  const nSlots = Math.max(Math.ceil(winMin*60/per), m1 - m0 + 1) + 1; const cw = plotW / nSlots;
   const x = m => (m - m0 + 0.5) * cw;
   // grid
   const st = niceStep(hi - lo); g.font = '12px Segoe UI, Roboto, Arial'; g.textBaseline = 'middle';
@@ -363,7 +451,9 @@ function drawChart(cv, path, upto, winMin, marks){
     g.fillStyle = '#b9c3d3'; g.fillText(v.toFixed(st < 1 ? 1 : 0), plotW + 6, yy);
   }
   g.textBaseline = 'alphabetic';
-  for (let m = Math.ceil(m0/15)*15; m <= m0 + nSlots; m += 15){ g.fillStyle = '#b9c3d3'; g.fillText(fmtClock(m*60), x(m) - 14, H - 4); }
+  const lab = Math.max(1, Math.round((winMin > 90 ? 3600 : 900)/per));
+  for (let m = Math.ceil(m0/lab)*lab; m <= m0 + nSlots; m += lab){ g.fillStyle = '#b9c3d3'; g.fillText(fmtClock(m*per), x(m) - 14, H - 4); }
+  if (title){ g.font = 'bold 12px Segoe UI, Roboto, Arial'; const tw = g.measureText(title).width; g.fillStyle = '#0e131dcc'; g.fillRect(2, 2, tw + 8, 17); g.fillStyle = '#ffffff'; g.fillText(title, 6, 15); g.font = '12px Segoe UI, Roboto, Arial'; }
   // candles
   const bw = Math.max(1, cw*0.7);
   for (const c of cs){
@@ -382,7 +472,7 @@ function drawChart(cv, path, upto, winMin, marks){
   g.fillText(last.toFixed(1), plotW + 4, yl); g.textBaseline = 'alphabetic';
   g.strokeStyle = '#ffffff55'; g.beginPath(); g.moveTo(0, yl); g.lineTo(plotW, yl); g.stroke();
 }
-function resizeCanvases(){ if (G && G.running) drawGame(); if (Q && Q.path) drawDrill(); if (CB && CB.r && $('sCB').classList.contains('on')) cbDraw(); }
+function resizeCanvases(){ if (G && G.running) drawGame(); if (Q && Q.path) drawDrill(); if (CB && CB.r && $('sCB').classList.contains('on')) cbDraw(); if (EN && EN.r && $('sEN').classList.contains('on')) enDraw(); }
 window.addEventListener('resize', resizeCanvases);
 
 // =====================================================================================================
@@ -396,7 +486,8 @@ const MODES = {
   losing: {name: 'Losing day', chunks: 6, maxSec: 120*60},
 };
 function startSession(mode){
-  const M = MODES[mode]; const path = makePath(M.chunks, M.maxSec);
+  if (guardLock()) return;
+  const M = MODES[mode]; const path = makePath(M.chunks, M.maxSec, true);
   const startReal = mode === 'losing' ? -Math.round(S.stop * rnd(0.35, 0.65) / 10) * 10 : 0;
   G = {mode, M, path, i: 0, simT: 0, speed: S.spd, paused: false, running: true, zoom: 60,
        size: 1, pos: 0, avg: 0, realized: startReal, startReal, peak: Math.max(0, startReal), floor: null, floor2: null,
@@ -499,6 +590,10 @@ function governance(){
     if (G.pos) fill(-G.pos);
     addLog(-10, 'HARD STOP hit'); endSession('stop'); return;
   }
+  if (lockRoom(d - G.startReal) <= 0){
+    if (G.pos) fill(-G.pos);
+    addLog(-5, 'LOCKOUT: ' + S.lockLoss + ' lost from your best today'); endSession('lock'); return;
+  }
   if (G.floor !== null && now() >= G.freezeUntil){
     if (G.minMode){
       if (G.floor2 !== null && d <= G.floor2){ if (G.pos) fill(-G.pos); addLog(3, 'Second floor: the good day is banked'); endSession('banked'); }
@@ -545,7 +640,7 @@ function drawGame(){
   $('gFloorTxt').textContent = (G.floor !== null ? (G.minMode ? '2nd floor ' : 'Floor ') : 'Stop ') + money(fl);
   $('gMeter').style.width = Math.max(0, Math.min(100, cush/Math.max(1, full)*100)) + '%';
   $('gMeter').style.background = cush/Math.max(1, full) < 0.25 ? 'var(--orange)' : 'var(--blue)';
-  $('gCush').textContent = 'room ' + Math.round(cush);
+  $('gCush').textContent = 'room ' + Math.round(cush) + ' | lock ' + Math.round(lockRoom(d - G.startReal));
   const frozen = t < G.freezeUntil, stepping = t < G.stepUntil;
   if (frozen || stepping){ $('gMsg').textContent = (frozen ? 'FREEZE ' : 'Stepped back ') + Math.ceil(((frozen ? G.freezeUntil : G.stepUntil) - t)/60) + ' min - watch only'; G.bannerUntil = 0; }
   ['bSell','bBuy','bStep'].forEach(id => $(id).disabled = frozen || stepping);
@@ -561,20 +656,21 @@ function endSession(why){
   if (G.pos) fill(-G.pos);
   G.ended = true; G.running = false;
   const res = G.realized, gained = res - G.startReal;
+  bookMoney(gained);
   if (why === 'close' || why === 'banked'){
     if (why === 'close' && res > 0) G.disc += 3, G.log.push({t: now(), pts: 3, txt: 'Finished the session up'});
     if (G.mode === 'losing' && why === 'close'){ G.disc += 3; G.log.push({t: now(), pts: 3, txt: 'Got through the losing day without the stop'}); }
     if (!G.log.some(l => l.pts < 0)){ G.disc += 2; G.log.push({t: now(), pts: 2, txt: 'No rule broken all session'}); }
   }
   const rec = {when: new Date().toISOString().slice(0,16).replace('T',' '), type: 'session', mode: G.mode, pnl: Math.round(res), start: G.startReal,
-               disc: G.disc, trades: G.trades, wins: G.wins, end: why, low: Math.round(G.minDay), high: Math.round(G.maxDay)};
+               disc: G.disc, trades: G.trades, wins: G.wins, end: why, low: Math.round(G.minDay), high: Math.round(G.maxDay), piece: G.path.pieces.join('-')};
   if (why !== 'quit' || G.trades > 0){ HIST.push(rec); saveHist(); }
-  const endTxt = {close: 'Session over', stop: 'Hard stop hit', banked: 'Good day banked', quit: 'Ended early'}[why];
+  const endTxt = {close: 'Session over', stop: 'Hard stop hit', banked: 'Good day banked', quit: 'Ended early', lock: 'Lockout'}[why];
   $('rTitle').textContent = G.M.name + ': ' + endTxt;
-  let h = '<div class="card"><div class="row" style="justify-content:space-between"><div><div class="lbl">Result</div><div class="big ' + cls(res) + '">' + money(res) + '</div></div>'
+  let h = lockCard() + '<div class="card"><div class="row" style="justify-content:space-between"><div><div class="lbl">Result</div><div class="big ' + cls(res) + '">' + money(res) + '</div></div>'
         + '<div style="text-align:right"><div class="lbl">Discipline</div><div class="big ' + cls(G.disc) + '">' + (G.disc > 0 ? '+' : '') + G.disc + '</div></div></div>'
         + '<div style="margin-top:8px;color:var(--dim)">' + G.trades + ' trades, ' + G.wins + ' winners. Day low ' + money(G.minDay) + ', day high ' + money(G.maxDay)
-        + (G.mode === 'losing' ? '. Started at ' + money(G.startReal) + ', change ' + money(gained) : '') + '.</div></div>';
+        + (G.mode === 'losing' ? '. Started at ' + money(G.startReal) + ', change ' + money(gained) : '') + '. Piece ' + G.path.pieces.join(', ') + '.</div></div>';
   h += '<div class="card log"><b>What happened</b><br>' + (G.log.length ? G.log.map(l => '<span class="pill ' + cls(l.pts) + '">' + (l.pts > 0 ? '+' : '') + l.pts + '</span>' + (G.mode === 'day' || G.mode === 'losing' ? fmtClock(l.t) : Math.floor(l.t/60) + 'm') + ' ' + l.txt).join('<br>') : 'Nothing flagged.') + '</div>';
   $('rBody').innerHTML = h; const m = G.mode; $('rAgain').onclick = () => startSession(m);
   show('sResult');
@@ -714,6 +810,8 @@ function showStats(){
   } else h += 'No rounds yet.';
   const cbh = HIST.filter(x => x.type === 'comeback');
   h += '</div><div class="card"><b>Come back or not</b><br>' + (cbh.length ? cbh.length + ' sets of 10. Rule breaks, last 5 sets: <b class="' + (last(cbh, 5).reduce((s, x) => s + x.breaks, 0) ? 'dn' : 'up') + '">' + last(cbh, 5).reduce((s, x) => s + x.breaks, 0) + '</b>. You ' + money(avg(cbh, x => x.pnl)) + ' vs rule ' + money(avg(cbh, x => x.rule)) + ' vs always-add ' + money(avg(cbh, x => x.always)) + ' pts per set (average).' : 'No sets yet.');
+  const enh = HIST.filter(x => x.type === 'entry');
+  h += '</div><div class="card"><b>Swing entry</b><br>' + (enh.length ? enh.length + ' sets of 8. Last 5 sets: big wins per set <b class="up">' + avg(last(enh, 5), x => x.bigWins).toFixed(1) + '</b>, average win <b class="up">' + money(avg(last(enh, 5), x => x.avgWin)) + '</b> vs average loss <b class="dn">' + money(avg(last(enh, 5), x => x.avgLoss)) + '</b> pts, result ' + money(avg(last(enh, 5), x => x.pnl)) + ' pts per set.' : 'No sets yet.');
   h += '</div><div class="card"><b>Sessions</b><br>';
   if (se.length){
     const stops = se.filter(x => x.end === 'stop').length;
@@ -724,7 +822,8 @@ function showStats(){
   $('stBody').innerHTML = h; show('sStats');
 }
 function exportCsv(){
-  const cols = ['when','type','mode','pnl','start','disc','trades','wins','end','low','high','score','max','pct','right','bigWhenLosing'];
+  const cols = ['when','type','mode','pnl','start','disc','trades','wins','end','low','high','score','max','pct','right','bigWhenLosing',
+                'piece','rule','always','breaks','tail','losses','avgWin','avgLoss','bigWins','early','midway','late','skips'];
   const csv = cols.join(',') + '\n' + HIST.map(h => cols.map(c => h[c] === undefined ? '' : h[c]).join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'}));
   a.download = 'SizeGym_history_' + new Date().toISOString().slice(0,10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
@@ -762,15 +861,16 @@ function cbSim(path, i0, a, acts){
   const v = path.p[path.n - 1]; return {pnl: lots.reduce((s, e) => s + (v - sp/2 - e), 0), units: lots.length, how: 'still in after 90 min'};
 }
 async function startCB(){
+  if (guardLock()) return;
   let pool; try { pool = await cbLoad(); } catch(e){ alert('The real moments could not be unpacked on this browser.'); return; }
   const idx = [...pool.keys()]; for (let i = idx.length - 1; i > 0; i--){ const j = Math.floor(Math.random()*(i+1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
-  CB = {n: 0, order: idx, rounds: [], breaks: 0, raf: 0};
+  CB = {n: 0, order: idx, rounds: [], breaks: 0, raf: 0, locked: false};
   show('sCB'); setTimeout(cbNext, 30);
 }
 function cbStop(){ if (CB) cancelAnimationFrame(CB.raf); }
 function cbNext(){
   if (!CB) return; cancelAnimationFrame(CB.raf);
-  if (CB.n >= NCB){ cbEnd(); return; }
+  if (CB.n >= NCB || CB.locked){ cbEnd(); return; }
   const c = CBPOOL[CB.order[CB.n % CB.order.length]]; CB.n++;
   const path = cbPath(c), a = c.a, P0 = path.p[c.i];
   CB.r = {c, path, a, P0, cur: c.i, lots: [P0 + S.spread/2], lvl: 0, acts: [], done: false, pnl: 0, how: '', breaks: 0};
@@ -837,31 +937,201 @@ function cbFinish(k, how){
   const pol = {rule: ['ADD','ADD','ADD','OUT','OUT'], always: ['ADD','ADD','ADD','ADD','ADD'], never: ['HOLD','HOLD','HOLD','OUT','OUT']};
   const res = {}; for (const k2 in pol) res[k2] = cbSim(r.path, r.c.i, r.a, pol[k2]);
   r.reachedLine = reachedLine; r.backFirst = backFirst; r.res = res; CB.rounds.push(r);
+  CB.locked = bookMoney(r.pnl*S.min) || CB.locked;
   const ok = r.breaks === 0;
   $('cbVerdict').innerHTML = (ok ? '<span class="up">Rule kept</span>' : '<span class="dn">Rule broken: ' + r.breaks + ' x past the line without getting out</span>') +
     ' &nbsp; <span class="' + cls(r.pnl) + '">' + money(r.pnl) + ' pts x units</span>';
-  $('cbWhy').textContent = how + '. ' + (backFirst ? 'After zone 1 this one came back to the set-up price before the line.' : 'After zone 1 this one went to the line before it came back to the set-up price - the 1 in 5.');
+  $('cbWhy').textContent = how + '. ' + (backFirst ? 'After zone 1 this one came back to the set-up price before the line.' : 'After zone 1 this one went to the line before it came back to the set-up price - the 1 in 5.') + (CB.locked ? ' LOCKOUT: ' + S.lockLoss + ' lost from your best today - the set ends here.' : '');
   const box = (name, x, mine) => '<div class="' + (mine ? 'mine' : '') + '">' + name + '<b class="' + cls(x.pnl) + '">' + money(x.pnl) + '</b><span style="font-size:12px;color:var(--dim)">' + x.units + ' unit' + (x.units > 1 ? 's' : '') + '<br>' + x.how + '</span></div>';
   $('cbOut').innerHTML = box('You', {pnl: r.pnl, units: r.lots.length, how: how.replace('you got out at ', 'out at ').replace('came back - out with profit', 'out on the bounce')}, true) + box('Rule', res.rule) + box('Always add', res.always) + box('Never add', res.never);
-  $('cbNext').textContent = CB.n >= NCB ? 'RESULT' : 'NEXT';
+  $('cbNext').textContent = CB.n >= NCB || CB.locked ? 'RESULT' : 'NEXT';
   $('cbReveal').classList.remove('hide');
 }
 function cbEnd(){
-  const R = CB.rounds, sum = f => R.reduce((s, r) => s + f(r), 0);
+  const R = CB.rounds, sum = f => R.reduce((s, r) => s + f(r), 0), NR = R.length;
   const you = sum(r => r.pnl), rule = sum(r => r.res.rule.pnl), always = sum(r => r.res.always.pnl), never = sum(r => r.res.never.pnl);
   const tail = R.filter(r => !r.backFirst).length, br = sum(r => r.breaks);
   const rec = {when: new Date().toISOString().slice(0,16).replace('T',' '), type: 'comeback', mode: 'comeback', pnl: Math.round(you), rule: Math.round(rule),
                always: Math.round(always), breaks: br, tail};
   HIST.push(rec); saveHist();
   const row = (n, v, b) => '<tr><td>' + n + '</td><td class="' + cls(v) + '">' + money(v) + '</td><td class="' + cls(v) + '">' + money(v*S.min) + '</td><td>' + (b || '') + '</td></tr>';
-  let h = '<div class="card"><div class="row" style="justify-content:space-between"><div><div class="lbl">Rule breaks</div><div class="big ' + (br ? 'dn' : 'up') + '">' + br + '</div></div>'
-        + '<div style="text-align:right"><div class="lbl">Rounds that did not come back first</div><div class="big wh">' + tail + '/' + NCB + '</div></div></div></div>';
-  h += '<div class="card"><table><tr><th>10 rounds</th><th>pts x units</th><th>£ at ' + S.min + '/pt</th><th></th></tr>' + row('You', you, '') + row('Rule (add at zones, out at the line)', rule, '') +
+  let h = lockCard() + '<div class="card"><div class="row" style="justify-content:space-between"><div><div class="lbl">Rule breaks</div><div class="big ' + (br ? 'dn' : 'up') + '">' + br + '</div></div>'
+        + '<div style="text-align:right"><div class="lbl">Rounds that did not come back first</div><div class="big wh">' + tail + '/' + NR + '</div></div></div></div>';
+  h += '<div class="card"><table><tr><th>' + NR + ' rounds</th><th>pts x units</th><th>£ at ' + S.min + '/pt</th><th></th></tr>' + row('You', you, '') + row('Rule (add at zones, out at the line)', rule, '') +
        row('Always add, never stop', always, 'the "until they don\'t" habit') + row('Never add, out at the line', never, '') + '</table></div>';
   h += '<div class="card log">Real moments from your NASDAQ data 2024-26, where a long from a SET-UP went 0.05 x range against you before it bounced. ' +
        'Of all 600: 78% came back to the set-up price first, 22% hit the line first. A round where adding past the line came back is still a rule break: the luck is what taught the habit.</div>';
   $('rTitle').textContent = 'Come back or not'; $('rBody').innerHTML = h; $('rAgain').onclick = startCB;
   cbStop(); show('sResult');
+}
+
+// =====================================================================================================
+// SWING ENTRY: a swing up off the 30-min low. Entry levels = 1 / 2 / 3 x the average 5-min range (last 90 min)
+// above that low (about +25 / +50 / +75 pts on your data). Then 20 market minutes, a decision every 2 minutes.
+// Adding is only allowed on a winning trade (build big wins); no adds to a loser - that's Come back's job.
+// =====================================================================================================
+const NEN = 8, EN_HOLD = 120, EN_CHECK = 12, EN_MAXU = 4, EN_WAIT = 180, EN_NAMES = ['EARLY', 'MID-WAY', 'LATE'];
+let EN = null;
+function enSteps(path){ const n = Math.floor((path.n - 1)/SUB) + 1, q = new Float64Array(n); for (let s = 0; s < n; s++) q[s] = path.p[s*SUB]; return q; }
+function enFind(){
+  for (let tries = 0; tries < 40; tries++){
+    const path = makePath(10, 200*60, true), q = enSteps(path), n = q.length;
+    const nb = Math.floor((n - 1)/30), r5 = new Float64Array(nb);
+    for (let b = 0; b < nb; b++){ let lo = Infinity, hi = -Infinity; for (let s = b*30; s <= b*30 + 30; s++){ if (q[s] < lo) lo = q[s]; if (q[s] > hi) hi = q[s]; } r5[b] = hi - lo; }
+    for (let s = Math.round(rnd(80, 100))*6; s < n - 400; s++){
+      let L = Infinity, Ls = 0; for (let k = s - 180; k < s; k++) if (q[k] < L){ L = q[k]; Ls = k; }
+      const b1 = Math.floor(s/30), b0 = Math.max(0, b1 - 18); let a = 0; for (let b = b0; b < b1; b++) a += r5[b]; a /= Math.max(1, b1 - b0);
+      if (a < 3 || q[s] - L < a || q[s-180] - L < a) continue;
+      const lv = [L + a, L + 2*a, L + 3*a], at = [s, null, null], wEnd = [s, null, null];
+      for (let k = 1; k < 3; k++){
+        if (at[k-1] === null) break;
+        let j = at[k-1], stop = Math.min(n - 1, at[k-1] + EN_WAIT);
+        for (; j <= stop; j++){ if (q[j] < L) break; if (q[j] >= lv[k]){ at[k] = j; break; } }
+        wEnd[k] = Math.min(j, n - 1);
+      }
+      const bench = at.map(st => st === null ? null : q[Math.min(n - 1, st + EN_HOLD)] - q[st] - S.spread);
+      return {path, q, n, L, Ls, a, lv, at, wEnd, bench, cur: Math.max(0, s - 60), phase: 'lead', lvl: 0, lots: [], entryK: null, entryS: null, endS: null, adds: 0, pnl: 0, traded: false, done: false};
+    }
+  }
+  return null;
+}
+function startEntry(){
+  if (guardLock()) return;
+  EN = {n: 0, rounds: [], tot: 0, locked: false, raf: 0, r: null};
+  show('sEN'); setTimeout(enNext, 30);
+}
+function enStop(){ if (EN) cancelAnimationFrame(EN.raf); }
+function enPanels(which){ ['enEntry','enManage','enReveal'].forEach(id => $(id).classList.toggle('hide', id !== which)); }
+function enOpen(r){ const v = r.q[r.cur]; return r.lots.reduce((s, e) => s + (v - S.spread/2 - e), 0); }
+function enNext(){
+  if (!EN) return; cancelAnimationFrame(EN.raf);
+  if (EN.n >= NEN || EN.locked){ enEnd(); return; }
+  const r = enFind(); if (!r){ alert('No swing found in this data - try again.'); show('sMenu'); return; }
+  EN.n++; EN.r = r; enPanels(null);
+  $('enN').textContent = EN.n + '/' + NEN;
+  $('enAsk').textContent = 'Watch: price is lifting off its 30-minute low.'; $('enSub').textContent = '';
+  enPlayTo(r.at[0], 40, enAskEntry);
+}
+function enPlayTo(target, perSec, done){
+  const r = EN.r; let last = performance.now(), acc = 0;
+  const step = ts => {
+    if (!EN || EN.r !== r) return;
+    acc += Math.min(0.25, (ts - last)/1000)*perSec; last = ts; const k = Math.floor(acc); acc -= k;
+    r.cur = Math.min(target, r.cur + k); enDraw();
+    if (r.cur >= target){ if (done) done(); return; }
+    EN.raf = requestAnimationFrame(step);
+  };
+  enDraw(); EN.raf = requestAnimationFrame(step);
+}
+function enAskEntry(){
+  const r = EN.r, k = r.lvl; r.phase = 'entry'; enDraw();
+  const risk = r.q[r.cur] + S.spread/2 - r.L;
+  $('enAsk').innerHTML = '<span class="wh">' + EN_NAMES[k] + '</span> in the swing: +' + Math.round(r.q[r.cur] - r.L) + ' pts off the 30-min low. BUY 1 or WAIT?';
+  $('enSub').textContent = (k < 2 ? 'WAIT = look again at ' + EN_NAMES[k+1].toLowerCase() + ' (+' + Math.round(r.lv[k+1] - r.L) + '), if it gets there.' : 'WAIT = no trade this round.') + ' Risk to the low: ' + Math.round(risk) + ' pts.';
+  enPanels('enEntry');
+}
+function enAskManage(){
+  const r = EN.r; r.phase = 'manage'; enDraw();
+  const o = enOpen(r), min = Math.round((r.cur - r.entryS)/6);
+  $('enAsk').innerHTML = min + ' of 20 min. Long ' + r.lots.length + ', open <span class="' + cls(o) + '">' + money(o) + ' pts</span>. HOLD, ADD or EXIT?';
+  $('enSub').textContent = r.q[r.cur] < r.L ? 'Below the 30-min low: the swing idea is wrong here.' : 'The 30-min low at ' + r.L.toFixed(1) + ' is where the swing idea is wrong.';
+  const canAdd = o > 0 && r.lots.length < EN_MAXU;
+  $('enAdd').disabled = !canAdd; $('enAdd').textContent = r.lots.length >= EN_MAXU ? 'MAX ' + EN_MAXU : (o > 0 ? 'ADD 1' : 'ADD (winners only)');
+  enPanels('enManage');
+}
+function enPlayManage(){
+  const r = EN.r; r.phase = 'manage'; enPanels(null);
+  const target = Math.min(r.endS, r.cur + EN_CHECK);
+  $('enAsk').textContent = 'Long ' + r.lots.length + ' ...'; $('enSub').textContent = '';
+  enPlayTo(target, 10, () => { if (r.cur >= r.endS) enFinish('20 minutes up, closed at market', true); else enAskManage(); });
+}
+function enAct(a){
+  if (!EN || !EN.r || EN.r.done) return; const r = EN.r;
+  if (r.phase === 'entry' && !$('enEntry').classList.contains('hide')){
+    if (a === 'BUY'){
+      r.lots = [r.q[r.cur] + S.spread/2]; r.entryK = r.lvl; r.entryS = r.cur; r.endS = Math.min(r.n - 1, r.cur + EN_HOLD); r.traded = true;
+      enPlayManage(); return;
+    }
+    if (a !== 'WAIT') return;
+    enPanels(null);
+    if (r.lvl >= 2){ enFinish('No trade: you passed on all three', false); return; }
+    const nk = r.lvl + 1;
+    if (r.at[nk] === null){
+      const why = r.q[r.wEnd[nk]] < r.L ? 'the swing broke its low' : 'the swing stalled for 30 min';
+      $('enAsk').textContent = 'Waiting for ' + EN_NAMES[nk].toLowerCase() + ' ...'; $('enSub').textContent = '';
+      enPlayTo(r.wEnd[nk], 24, () => enFinish('No trade: ' + why + ' before ' + EN_NAMES[nk].toLowerCase(), false)); return;
+    }
+    r.lvl = nk; $('enAsk').textContent = 'Waiting for ' + EN_NAMES[nk].toLowerCase() + ' ...'; $('enSub').textContent = '';
+    enPlayTo(r.at[nk], 24, enAskEntry); return;
+  }
+  if (r.phase === 'manage' && !$('enManage').classList.contains('hide')){
+    if (a === 'EXIT'){ enFinish('You exited after ' + Math.round((r.cur - r.entryS)/6) + ' min', true); return; }
+    if (a === 'ADD'){ if (enOpen(r) <= 0 || r.lots.length >= EN_MAXU) return; r.lots.push(r.q[r.cur] + S.spread/2); r.adds++; }
+    if (a === 'ADD' || a === 'HOLD') enPlayManage();
+  }
+}
+function enFinish(how, traded){
+  const r = EN.r; cancelAnimationFrame(EN.raf);
+  r.pnl = traded ? enOpen(r) : 0; r.units = r.lots.length; r.done = true; r.phase = 'reveal'; r.how = how;
+  $('enAsk').textContent = 'Round ' + EN.n + ' over.'; $('enSub').textContent = 'The chart plays on so you see how the swing finished.';
+  EN.tot += r.pnl; EN.rounds.push(r);
+  if (traded) EN.locked = bookMoney(r.pnl*S.min) || EN.locked;
+  const a = r.a; let v;
+  if (!traded) v = '<span class="wh">No trade</span>';
+  else if (r.pnl >= 2*a) v = '<span class="up">BIG WIN ' + money(r.pnl) + '</span>';
+  else if (r.pnl > 0) v = '<span class="up">Small win ' + money(r.pnl) + '</span>';
+  else if (r.pnl >= -a) v = '<span class="wh">Small loss ' + money(r.pnl) + ' - fine</span>';
+  else v = '<span class="dn">Loss too big ' + money(r.pnl) + '</span>';
+  $('enVerdict').innerHTML = v + ' <span style="font-size:15px;color:var(--dim)">pts x units = ' + money(r.pnl*S.min) + ' &pound;</span>';
+  $('enWhy').textContent = how + '.' + (traded ? ' Bought ' + EN_NAMES[r.entryK].toLowerCase() + (r.adds ? ', added ' + r.adds + 'x on the way' : '') + '.' : '') +
+    ' Here a big win is +' + Math.round(2*a) + ' or more, a small loss is up to -' + Math.round(a) + ' (one 5-min range).' + (EN.locked ? ' LOCKOUT: ' + S.lockLoss + ' lost from your best today - the set ends here.' : '');
+  const box = (name, x, mine) => '<div class="' + (mine ? 'mine' : '') + '">' + name + (x === null ? '<b class="wh">-</b><span style="font-size:12px;color:var(--dim)">never came</span>' : '<b class="' + cls(x) + '">' + money(x) + '</b>') + '</div>';
+  $('enOut').innerHTML = box('You', r.pnl, true) + box('Early', r.bench[0]) + box('Mid-way', r.bench[1]) + box('Late', r.bench[2]);
+  $('enNextB').textContent = EN.n >= NEN || EN.locked ? 'RESULT' : 'NEXT';
+  $('enTot').textContent = money(EN.tot); $('enTot').className = 'big ' + cls(EN.tot);
+  enPanels('enReveal');
+  let to = r.cur; r.at.forEach(st => { if (st !== null) to = Math.max(to, Math.min(r.n - 1, st + EN_HOLD)); });
+  if (to > r.cur) enPlayTo(to, 40, null); else enDraw();
+}
+function enMarks(macro){
+  const r = EN.r, m = [{price: r.L, col: '#ffe14d', txt: macro ? '30-min low' : '30-min low (idea wrong below)'}];
+  if (!macro && (r.phase === 'lead' || r.phase === 'entry')) for (let k = r.lvl; k < 3; k++) m.push({price: r.lv[k], col: '#00e0e0', txt: EN_NAMES[k] + ' +' + Math.round(r.lv[k] - r.L)});
+  if (r.lots.length){ const avg = r.lots.reduce((x, y) => x + y, 0)/r.lots.length; m.push({price: avg, col: '#3fa0ff', txt: macro ? 'you' : 'your average (' + r.lots.length + ')'}); }
+  return m;
+}
+function enDraw(){
+  const r = EN.r, j = Math.min(r.path.n - 1, r.cur*SUB), tNow = r.path.t[j];
+  drawChart($('cvMac'), r.path, j, Math.max(60, Math.ceil(tNow/60) + 5), enMarks(true), 300, 'BIG PICTURE  5-min');
+  drawChart($('cvMic'), r.path, j, 30, enMarks(false), 60, 'CLOSE-UP  1-min, 30 min');
+  const live = r.lots.length && !r.done, o = live ? enOpen(r) : 0;
+  $('enPos').innerHTML = live ? '<span class="up">LONG ' + r.lots.length + '</span>' : (r.done && r.traded ? 'closed' : 'flat');
+  $('enAvg').innerHTML = live ? '<span class="' + cls(o) + '">' + money(o) + ' pts</span> = ' + money(o*S.min) + ' &pound;' : '';
+  $('enTot').textContent = money(EN.tot); $('enTot').className = 'big ' + cls(EN.tot);
+}
+function enEnd(){
+  enStop(); const R = EN.rounds, T = R.filter(r => r.traded), W = T.filter(r => r.pnl > 0), Lo = T.filter(r => r.pnl <= 0);
+  const mean = (a, f) => a.length ? a.reduce((s, x) => s + f(x), 0)/a.length : 0, sum = (a, f) => a.reduce((s, x) => s + f(x), 0);
+  const big = T.filter(r => r.pnl >= 2*r.a).length, bigL = T.filter(r => r.pnl < -r.a).length;
+  const by = k => T.filter(r => r.entryK === k).length;
+  const rec = {when: new Date().toISOString().slice(0,16).replace('T',' '), type: 'entry', mode: 'swing', pnl: Math.round(EN.tot), trades: T.length, wins: W.length, losses: Lo.length,
+               avgWin: Math.round(mean(W, r => r.pnl)), avgLoss: Math.round(mean(Lo, r => r.pnl)), bigWins: big, early: by(0), midway: by(1), late: by(2), skips: R.length - T.length};
+  if (R.length){ HIST.push(rec); saveHist(); }
+  const row = (n, v) => '<tr><td>' + n + '</td><td class="' + cls(v) + '">' + money(v) + '</td><td class="' + cls(v) + '">' + money(v*S.min) + '</td></tr>';
+  const bsum = k => sum(R, r => r.bench[k] || 0);
+  let h = lockCard() + '<div class="card"><div class="row" style="justify-content:space-between"><div><div class="lbl">Result (pts x units)</div><div class="big ' + cls(EN.tot) + '">' + money(EN.tot) + '</div><div style="color:var(--dim)">' + money(EN.tot*S.min) + ' &pound; at ' + S.min + '/pt</div></div>'
+        + '<div style="text-align:right"><div class="lbl">Big wins</div><div class="big ' + (big ? 'up' : 'wh') + '">' + big + '</div><div style="color:var(--dim)">losses too big: <b class="' + (bigL ? 'dn' : 'up') + '">' + bigL + '</b></div></div></div></div>';
+  h += '<div class="card"><table><tr><th>Your trades</th><th></th></tr>'
+     + '<tr><td>Trades / skipped</td><td>' + T.length + ' / ' + (R.length - T.length) + '</td></tr>'
+     + '<tr><td>Wins / losses</td><td>' + W.length + ' / ' + Lo.length + '</td></tr>'
+     + '<tr><td>Average win</td><td class="up">' + money(mean(W, r => r.pnl)) + '</td></tr>'
+     + '<tr><td>Average loss</td><td class="dn">' + money(mean(Lo, r => r.pnl)) + '</td></tr>'
+     + '<tr><td>Biggest win / loss</td><td><span class="up">' + money(T.length ? Math.max(...T.map(r => r.pnl)) : 0) + '</span> / <span class="dn">' + money(T.length ? Math.min(...T.map(r => r.pnl)) : 0) + '</span></td></tr>'
+     + '<tr><td>Bought early / mid-way / late</td><td>' + by(0) + ' / ' + by(1) + ' / ' + by(2) + '</td></tr></table></div>';
+  h += '<div class="card"><table><tr><th>Same ' + R.length + ' swings</th><th>pts x units</th><th>&pound;</th></tr>' + row('You', EN.tot) + row('Always buy early, hold 20 min', bsum(0)) + row('Always buy mid-way, hold 20 min', bsum(1)) + row('Always buy late, hold 20 min', bsum(2)) + '</table></div>';
+  h += '<div class="card log"><b>Round by round</b><br>' + R.map((r, i) => '<span class="pill ' + cls(r.pnl) + '">' + (i+1) + '</span>' + (r.traded ? EN_NAMES[r.entryK].toLowerCase() + (r.adds ? ' +' + r.adds + ' adds' : '') + ', ' : '') + r.how + ': <b class="' + cls(r.pnl) + '">' + money(r.pnl) + '</b>').join('<br>') + '</div>';
+  h += '<div class="card log">The goal: a few <b>big wins</b> (2 x the 5-min range or more, built by adding to a winner) and losses no bigger than one 5-min range. Buying early is cheaper but fails more often; buying late is safer but leaves less room. Holding from the early buy breaks even on average in your data, so the edge has to come from how you manage the trade.</div>';
+  $('rTitle').textContent = 'Swing entry'; $('rBody').innerHTML = h; $('rAgain').onclick = startEntry;
+  show('sResult');
 }
 
 // =====================================================================================================
@@ -879,6 +1149,11 @@ document.addEventListener('keydown', e => {
     const m = {Numpad2: 'OUT', Numpad5: 'HOLD', Numpad8: 'ADD'};
     if (m[k] && !$('cbAnswer').classList.contains('hide')){ e.preventDefault(); cbAct(m[k]); }
     else if ((k === 'Numpad0' || k === 'Enter' || k === 'NumpadEnter') && !$('cbReveal').classList.contains('hide')){ e.preventDefault(); cbNext(); }
+  } else if (on('sEN') && EN && EN.r){
+    const r = EN.r;
+    if (!$('enEntry').classList.contains('hide')){ const m = {Numpad3: 'BUY', Numpad5: 'WAIT'}; if (m[k]){ e.preventDefault(); enAct(m[k]); } }
+    else if (!$('enManage').classList.contains('hide')){ const m = {Numpad2: 'EXIT', Numpad5: 'HOLD', Numpad8: 'ADD'}; if (m[k]){ e.preventDefault(); enAct(m[k]); } }
+    else if ((k === 'Numpad0' || k === 'Enter' || k === 'NumpadEnter') && !$('enReveal').classList.contains('hide')){ e.preventDefault(); enNext(); }
   } else if (on('sDrill') && Q){
     if (!Q.answered){ const m = {Numpad2: 'EXIT', Numpad7: 'SMALL', Numpad9: 'BIG'}; if (m[k]){ e.preventDefault(); answer(m[k]); } }
     else if (k === 'Numpad0' || k === 'Enter' || k === 'NumpadEnter'){ e.preventDefault(); nextQ(); }
@@ -887,6 +1162,7 @@ document.addEventListener('keydown', e => {
 // installed app: keep a copy on the phone so it works offline (only when opened from the website, not as a file)
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { navigator.serviceWorker.register('sw.js').catch(() => {}); }
 document.addEventListener('visibilitychange', () => { if (G && G.running) G.lastFrame = performance.now(); });
+menuLock();
 </script>
 </body>
 </html>
