@@ -29,6 +29,12 @@
   3 Dec 2026: 1-hour lockout after losing 300 from the day's best (sessions, Come back, Swing entry; the Size Call
   drill stays open). No-repeat pieces: sessions and Swing entry never reuse a 20-minute piece until all have been
   played; the piece numbers are saved in the history (column 'piece').
+  8 Dec 2026: SPEED. Start speed for sessions on the menu (- / +); a Speed button in Swing entry, Spread and Come back (NumPad +/- too).
+  History has two new columns: speed = average replay speed of a session, speedIn = average speed while you were IN a trade
+  (all drills with a trade; fast-forwarding while flat doesn't count). Come back now really plays at its planned 240x (it ran faster on a phone).
+  8 Dec 2026 (later): SPRINT: TIGHT LOSSES. The app closes any trade at the cut (menu: 5 / 10 / 15 / 20, all sizes the same money), no adding to a loser,
+  5 tries, the opposite button only closes (never flips). Let the winners run and build. History mode 'tight'; new columns cut, autoCuts, bestTrade;
+  all sessions now also save losses, avgWin, avgLoss per trade, so normal Sprints can show whether the habit carries over.
 -->
 <style>
 :root{
@@ -87,6 +93,8 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
 .outc b{display:block;font-size:19px;margin-top:2px}
 .log{font-size:14px;line-height:1.5}
 .pill{display:inline-block;padding:1px 8px;border-radius:8px;background:var(--panel2);margin-right:4px;font-weight:700}
+.spbtn{background:var(--panel2);color:var(--txt);border:1px solid var(--dim);border-radius:8px;padding:8px 14px;font-size:18px;font-weight:800;cursor:pointer}
+.pace{background:var(--panel2);color:var(--txt);border:1px solid var(--dim);border-radius:8px;padding:7px 9px;margin-top:6px;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap}
 .hide{display:none!important}
 </style>
 </head>
@@ -106,10 +114,16 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
       <span>A swing up starts. Buy EARLY, MID-WAY or LATE (or wait it out), then 20 market minutes of HOLD / ADD / EXIT every 2 minutes (max 4 units). Big picture on top, close-up below. Goal: few big wins, small losses. 8 rounds.</span></button>
     <button class="mbtn money" onclick="startSpread()">Spread: NASDAQ vs Dow
       <span>Real moments 2024-26: both markets and their spread over the last hour, and the regime each is in now. Which one LONG, which one SHORT? Then 20 market minutes of HOLD / ADD / EXIT every 2 minutes (max 4 units). Both legs carry the same &pound; per 1%. 8 rounds. <i id="spInfo"></i></span></button>
+    <div class="card row" style="justify-content:space-between;font-size:16px"><span><b>Start speed</b><br><span style="color:var(--dim);font-size:14px">Losing day, Sprint, One hour, Full day</span></span>
+      <span class="row"><button class="spbtn" onclick="menuSpeed(-1)" aria-label="Slower">&minus;</button><b id="mSpeed" style="min-width:52px;text-align:center;font-size:20px"></b><button class="spbtn" onclick="menuSpeed(1)" aria-label="Faster">+</button></span></div>
     <button class="mbtn money" onclick="startSession('losing')">Losing day
       <span>You start the day down. The job: get to the close without hitting the stop. Stepping back scores. 2 hours of market.</span></button>
     <button class="mbtn money" onclick="startSession('sprint')">Sprint: 20 minutes
       <span>One 20-minute piece, full rules. About 30 seconds at 40x.</span></button>
+    <button class="mbtn money" onclick="startSession('tight')">Sprint: tight losses
+      <span>20 minutes, 5 tries. Every trade is closed for you at the cut, whatever its size. No adding to a loser. Start small, build only what works, let it run.</span></button>
+    <div class="card row" style="justify-content:space-between;font-size:16px"><span><b>Cut per trade</b><br><span style="color:var(--dim);font-size:14px" id="mCutTxt"></span></span>
+      <span class="row"><button class="spbtn" onclick="menuCut(-1)" aria-label="Tighter cut">&minus;</button><b id="mCut" style="min-width:52px;text-align:center;font-size:20px"></b><button class="spbtn" onclick="menuCut(1)" aria-label="Wider cut">+</button></span></div>
     <button class="mbtn money" onclick="startSession('hour')">One hour
       <span>Three pieces, full rules. Practise building a buffer and then size.</span></button>
     <button class="mbtn money" onclick="startSession('day')">Full day 09:30 - 16:00
@@ -131,6 +145,7 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
     <div class="card"><b>2. Rising floor.</b> Once your best closed result reaches +50, the floor rises by 50% of that best (stop 300, best +400 &rarr; floor -100). Halfway from your best down to the floor your position is halved, three quarters of the way down it is cut to minimum size. At the floor: closed, <b>30 min freeze</b>, then minimum size only, with a second-chance floor 25% of the rise lower. A new best closed result ends minimum-size mode. Hit the second floor and the good day is banked: session over.</div>
     <div class="card"><b>3. Add-ration.</b> Adding to a trade that is showing a loss earns 1 x minimum size per 30 seconds of market time since your last fill. Opening, adding in profit, reducing and closing are free.</div>
     <div class="card"><b>4. Lockout.</b> Lose 300 (setting) from your best result of the day, counted across Sessions, Come back and Swing entry together: everything closes and those are <b>locked for 1 hour</b> (setting). The Size Call drill stays open. The count starts again after the lockout and every new day. Phone and laptop each keep their own count.</div>
+    <div class="card"><b>Sprint: tight losses.</b> Each trade is closed when its open loss reaches the cut (spread included). A fast move can go slightly past it. 5 tries, then the run ends. Adding only while the trade is in profit. SELL on a long (or BUY on a short) only reduces or closes. All the other rules stay on.</div>
     <div class="card"><b>Discipline score</b> (Sessions): <span class="up">+</span> stepping back when down, sizing up only on a good day in a winning trade, finishing without a stop. <span class="dn">&minus;</span> adding to losers, size above minimum while down on the day, a bigger trade straight after a loss (revenge), scale-outs, floor and stop hits.</div>
     <div class="card"><b>Size Call scoring</b> (your principle: <i>tight when losing, build size patiently when it goes well</i>):<br>
       &bull; Close to the floor/stop (cushion under 25% of the stop): EXIT.<br>
@@ -209,7 +224,7 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
   <div class="top">
     <div><div class="lbl">Round</div><div class="big" id="cbN">1/10</div></div>
     <div style="text-align:center"><div class="lbl">Position / open</div><div style="font-size:19px;font-weight:800" id="cbPos"></div><div style="font-size:13px;color:var(--dim)" id="cbAvg"></div></div>
-    <div style="text-align:right"><div class="lbl">Rule breaks</div><div class="big" id="cbBreaks">0</div></div>
+    <div style="text-align:right"><div class="lbl">Rule breaks</div><div class="big" id="cbBreaks">0</div><button class="pace" data-base="240" onclick="chPace(0)"></button></div>
   </div>
   <div class="card" style="margin:4px 0;padding:8px 12px"><div style="font-size:17px;font-weight:800" id="cbAsk">Long 1 unit from the SET-UP.</div><div style="font-size:14px;color:var(--dim)" id="cbSub"></div></div>
   <canvas id="cv3"></canvas>
@@ -234,7 +249,7 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
   <div class="top">
     <div><div class="lbl">Round</div><div class="big" id="enN">1/8</div></div>
     <div style="text-align:center"><div class="lbl">Position / open</div><div style="font-size:19px;font-weight:800" id="enPos">flat</div><div style="font-size:13px;color:var(--dim)" id="enAvg"></div></div>
-    <div style="text-align:right"><div class="lbl">Set (pts)</div><div class="big" id="enTot">0</div></div>
+    <div style="text-align:right"><div class="lbl">Set (pts)</div><div class="big" id="enTot">0</div><button class="pace" data-base="100" onclick="chPace(0)"></button></div>
   </div>
   <div class="card" style="margin:4px 0;padding:8px 12px"><div style="font-size:17px;font-weight:800" id="enAsk"></div><div style="font-size:14px;color:var(--dim)" id="enSub"></div></div>
   <canvas id="cvMac" style="flex:1"></canvas>
@@ -266,7 +281,7 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
   <div class="top">
     <div><div class="lbl">Round</div><div class="big" id="spN">1/8</div></div>
     <div style="text-align:center"><div class="lbl">Position / open</div><div style="font-size:16px;font-weight:800" id="spPos">flat</div><div style="font-size:15px;font-weight:700" id="spOpenTxt"></div></div>
-    <div style="text-align:right"><div class="lbl">Set (&pound;)</div><div class="big" id="spTot">0</div></div>
+    <div style="text-align:right"><div class="lbl">Set (&pound;)</div><div class="big" id="spTot">0</div><button class="pace" data-base="100" onclick="chPace(0)"></button></div>
   </div>
   <div class="card" style="margin:4px 0;padding:8px 12px"><div style="font-size:17px;font-weight:800" id="spAsk"></div><div style="font-size:14px;color:var(--dim)" id="spSub"></div></div>
   <canvas id="cvSpA" style="flex:1"></canvas>
@@ -349,12 +364,27 @@ loadData(BUILTIN);
 // SETTINGS + STORAGE
 // =====================================================================================================
 const SPEEDS = [5, 10, 20, 40, 60, 100, 150];
-const DEF = {min: 0.5, stop: 300, spread: 1.0, spd: 40, timer: 8, lockLoss: 300, lockMin: 60};
+const DEF = {min: 0.5, stop: 300, spread: 1.0, spd: 40, timer: 8, lockLoss: 300, lockMin: 60, pace: 1, cut: 10};
 function lsGet(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } }
 function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
 let S = Object.assign({}, DEF, lsGet('sizegym_settings', {}));
 let HIST = lsGet('sizegym_history', []);
-function saveHist(){ lsSet('sizegym_history', HIST.slice(-500)); }
+function saveHist(){ lsSet('sizegym_history', HIST.slice(-3000)); }
+
+// ---- SPEED: start speed of the sessions (menu) and the pace of Swing entry / Spread / Come back (full, half, quarter)
+const PACES = [0.25, 0.5, 1];
+function menuSpeed(d){ let k = SPEEDS.indexOf(S.spd); if (k < 0) k = 3; S.spd = SPEEDS[Math.max(0, Math.min(SPEEDS.length-1, k + d))]; lsSet('sizegym_settings', S); showSpeeds(); }
+function chPace(d){                            // 0 = the button: one step slower, then round to full speed again; +1 / -1 = NumPad
+  let k = PACES.indexOf(S.pace); if (k < 0) k = 2;
+  k = d ? Math.max(0, Math.min(2, k + d)) : (k + 2) % 3;
+  S.pace = PACES[k]; lsSet('sizegym_settings', S); showSpeeds();
+}
+const CUTS = [5, 10, 15, 20], TRIES = 5;
+function menuCut(d){ let k = CUTS.indexOf(S.cut); if (k < 0) k = 1; S.cut = CUTS[Math.max(0, Math.min(CUTS.length-1, k + d))]; lsSet('sizegym_settings', S); showSpeeds(); }
+function showSpeeds(){ $('mCut').textContent = '\u00a3' + S.cut; $('mCutTxt').textContent = '= ' + r1(S.cut/S.min) + ' pts at S, ' + r1(S.cut/S.min/2) + ' at M, ' + r1(S.cut/S.min/4) + ' at L';
+  $('mSpeed').textContent = S.spd + 'x'; document.querySelectorAll('.pace').forEach(b => b.textContent = 'Speed ' + Math.round(b.dataset.base*S.pace) + 'x'); }
+function spdAdd(o, dt, x){ o.rtIn = (o.rtIn || 0) + dt; o.mtIn = (o.mtIn || 0) + dt*x; }       // real and market seconds while in a trade
+function spdIn(o){ return o.rtIn ? Math.round(o.mtIn/o.rtIn) : undefined; }
 
 function showSettings(){
   sMin.value = S.min; sStop.value = S.stop; sSpread.value = S.spread; sTimer.value = S.timer;
@@ -421,7 +451,7 @@ function drawPieces(k){
 // HELPERS
 // =====================================================================================================
 const $ = id => document.getElementById(id);
-function show(id){ document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); if (id==='sGame'||id==='sDrill'||id==='sCB'||id==='sEN'||id==='sSP') setTimeout(resizeCanvases, 0); if (id === 'sMenu') menuLock(); }
+function show(id){ document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); if (id==='sGame'||id==='sDrill'||id==='sCB'||id==='sEN'||id==='sSP') setTimeout(resizeCanvases, 0); if (id === 'sMenu'){ menuLock(); showSpeeds(); } }
 function money(v, sign=true){ const s = Math.round(v) || 0; return (sign && s > 0 ? '+' : '') + s.toLocaleString('en-GB'); }
 function cls(v){ v = Math.round(v); return v > 0.0001 ? 'up' : (v < -0.0001 ? 'dn' : 'wh'); }
 function fmtClock(sec){ const m = Math.floor(sec/60); const h = 9 + Math.floor((30+m)/60); const mm = (30+m)%60; return h + ':' + String(mm).padStart(2,'0'); }
@@ -522,6 +552,7 @@ window.addEventListener('resize', resizeCanvases);
 let G = null;
 const MODES = {
   sprint: {name: 'Sprint 20 min', chunks: 1, maxSec: 20*60},
+  tight:  {name: 'Sprint: tight losses', chunks: 1, maxSec: 20*60},
   hour:   {name: 'One hour', chunks: 3, maxSec: 60*60},
   day:    {name: 'Full day', chunks: 20, maxSec: 390*60},
   losing: {name: 'Losing day', chunks: 6, maxSec: 120*60},
@@ -534,7 +565,8 @@ function startSession(mode){
        size: 1, pos: 0, avg: 0, realized: startReal, startReal, peak: Math.max(0, startReal), floor: null, floor2: null,
        minMode: false, freezeUntil: -1, stepUntil: -1, scaled1: false, scaled2: false,
        lastFillT: -1e9, gateBank: 0, trades: 0, wins: 0, losses: 0, lastLoss: null, lossStreak: 0,
-       disc: 0, log: [], maxDay: startReal, minDay: startReal, ended: false, bannerUntil: 0, sizedUpGood: 0};
+       disc: 0, log: [], maxDay: startReal, minDay: startReal, ended: false, bannerUntil: 0, sizedUpGood: 0,
+       cut: mode === 'tight' ? S.cut : 0, autoCuts: 0, tr0: startReal, res: []};          // res = result of every closed trade
   if (mode === 'losing') addLog(0, 'Start: you are ' + money(startReal) + ' on the day. Get to the close without the stop.');
   setSize(1); $('gSpeed').textContent = G.speed + 'x'; $('bZoom').textContent = G.zoom + 'm'; $('bPause').textContent = 'II';
   show('sGame'); G.lastFrame = performance.now(); requestAnimationFrame(loop);
@@ -551,6 +583,7 @@ function minSz(){ return S.min; }
 function fill(delta, reason){          // delta in £/pt, + buys, - sells
   if (!delta) return;
   const px = delta > 0 ? ask() : bid(); const t = now();
+  if (G.pos === 0) G.tr0 = G.realized;
   if (G.pos === 0 || Math.sign(G.pos) === Math.sign(delta)){            // open / add
     const np = G.pos + delta; G.avg = (G.avg*Math.abs(G.pos) + px*Math.abs(delta)) / Math.abs(np); G.pos = r1(np);
   } else {                                                                 // reduce / close / flip
@@ -561,14 +594,14 @@ function fill(delta, reason){          // delta in £/pt, + buys, - sells
     const wasSize = Math.abs(G.pos);
     G.pos = r1(G.pos + Math.sign(delta)*closeQty);
     if (Math.abs(G.pos) < 1e-9){ G.pos = 0; closedTrade(pnl, wasSize); }
-    if (left > 1e-9){ G.pos = r1(Math.sign(delta)*left); G.avg = px; }
+    if (left > 1e-9){ G.pos = r1(Math.sign(delta)*left); G.avg = px; G.tr0 = G.realized; }
     afterClose();
   }
   G.lastFillT = t; G.gateBank = 0;
 }
 let tradePnlAcc = 0;
 function closedTrade(pnl, size){
-  G.trades++;
+  G.trades++; G.res.push(G.realized - G.tr0); if (G.cut) pnl = G.realized - G.tr0;      // tight: the whole trade counts, not the last part closed
   if (pnl < 0){ G.losses++; G.lossStreak++; G.lastLoss = {t: now(), size}; }
   else { G.wins++; G.lossStreak = 0; }
 }
@@ -590,6 +623,10 @@ function act(dir){
   const adding = G.pos !== 0 && Math.sign(G.pos) === dir;
   const opening = G.pos === 0;
   const down = dayPnl() < 0;
+  if (G.cut){
+    if (adding && openPnl() <= 0){ flash('Tight losses: add only when the trade is in profit'); return; }
+    if (!adding && !opening){ fill(dir*Math.min(G.size*minSz(), Math.abs(G.pos))); tightDone(); return; }         // reduce or close, never flip
+  }
   if (G.minMode && (adding || opening)){
     const room = r1(minSz() - (adding ? Math.abs(G.pos) : 0));
     if (room <= 0){ flash('Minimum-size mode: you already hold the minimum'); return; }
@@ -612,11 +649,13 @@ function act(dir){
   }
   fill(dir*want);
 }
-function exitAll(manual){ if (!G || !G.pos) return; fill(-G.pos); }
+function exitAll(manual){ if (!G || !G.pos) return; fill(-G.pos); tightDone(); }
+function tightDone(){ if (G.cut && !G.ended && !G.pos && G.trades >= TRIES) endSession('tries'); }
+function cutPrice(){ const q = G.cut/Math.abs(G.pos); return G.pos > 0 ? G.avg - q + S.spread/2 : G.avg + q - S.spread/2; }
 function stepBack(){
   if (!G || G.ended || now() < G.stepUntil) return;
   const reason = dayPnl() < 0 || G.lossStreak >= 2;
-  if (G.pos) fill(-G.pos);
+  if (G.pos){ fill(-G.pos); tightDone(); if (G.ended) return; }
   G.stepUntil = now() + 600;
   addLog(reason ? 2 : 0, reason ? 'Stepped back while it was going wrong' : 'Stepped back 10 minutes');
 }
@@ -627,6 +666,10 @@ function togglePause(){ if (!G) return; G.paused = !G.paused; $('bPause').textCo
 
 function governance(){
   const d = dayPnl(); G.maxDay = Math.max(G.maxDay, d); G.minDay = Math.min(G.minDay, d);
+  if (G.cut && G.pos && openPnl() <= -G.cut){
+    const l = openPnl(); fill(-G.pos); if (G.res[G.res.length-1] <= 0) G.autoCuts++; addLog(0, 'Cut at ' + money(l) + '. Try ' + G.trades + ' of ' + TRIES + ' used');
+    tightDone(); if (G.ended) return;
+  }
   if (d <= -S.stop){
     if (G.pos) fill(-G.pos);
     addLog(-10, 'HARD STOP hit'); endSession('stop'); return;
@@ -659,7 +702,7 @@ function loop(ts){
   if (!G || !G.running) return;
   const dt = Math.min(0.25, (ts - G.lastFrame)/1000); G.lastFrame = ts;
   if (!G.paused && !document.hidden){
-    G.simT += dt * G.speed;
+    G.simT += dt * G.speed; G.rt = (G.rt || 0) + dt; if (G.pos) spdAdd(G, dt, G.speed);
     while (G.i < G.path.n - 1 && G.path.t[G.i+1] <= G.simT){ G.i++; governance(); if (G.ended) return; }
     if (G.i >= G.path.n - 1){ endSession('close'); return; }
   }
@@ -688,8 +731,9 @@ function drawGame(){
   $('bExit').disabled = !G.pos;
   document.querySelectorAll('#sGame .chip').forEach(c => c.disabled = G.minMode && +c.dataset.m > 1);
   const lossAdd = G.pos && o < 0;
-  $('gGate').textContent = G.minMode ? 'MIN SIZE ONLY' : (lossAdd ? 'add-ration ' + r1(gateTokens()) : '');
+  $('gGate').textContent = G.cut ? (G.minMode ? 'MIN, ' : '') + 'try ' + Math.min(TRIES, G.trades + (G.pos ? 1 : 0)) + '/' + TRIES + ', cut ' + G.cut : G.minMode ? 'MIN SIZE ONLY' : (lossAdd ? 'add-ration ' + r1(gateTokens()) : '');
   const marks = G.pos ? [{price: G.avg, col: G.pos > 0 ? '#3fa0ff' : '#ff9b2f', txt: (G.pos > 0 ? 'long ' : 'short ') + Math.abs(G.pos)}] : null;
+  if (marks && G.cut) marks.push({price: cutPrice(), col: '#ffe14d', txt: 'cut'});
   drawChart($('cv'), G.path, G.i, G.zoom === 390 ? 390 : G.zoom, marks);
 }
 function endSession(why){
@@ -698,20 +742,30 @@ function endSession(why){
   G.ended = true; G.running = false;
   const res = G.realized, gained = res - G.startReal;
   bookMoney(gained);
-  if (why === 'close' || why === 'banked'){
-    if (why === 'close' && res > 0) G.disc += 3, G.log.push({t: now(), pts: 3, txt: 'Finished the session up'});
+  if (why === 'close' || why === 'banked' || why === 'tries'){
+    if ((why === 'close' || why === 'tries') && res > 0) G.disc += 3, G.log.push({t: now(), pts: 3, txt: 'Finished the session up'});
     if (G.mode === 'losing' && why === 'close'){ G.disc += 3; G.log.push({t: now(), pts: 3, txt: 'Got through the losing day without the stop'}); }
     if (!G.log.some(l => l.pts < 0)){ G.disc += 2; G.log.push({t: now(), pts: 2, txt: 'No rule broken all session'}); }
   }
   const rec = {when: new Date().toISOString().slice(0,16).replace('T',' '), type: 'session', mode: G.mode, pnl: Math.round(res), start: G.startReal,
-               disc: G.disc, trades: G.trades, wins: G.wins, end: why, low: Math.round(G.minDay), high: Math.round(G.maxDay), piece: G.path.pieces.join('-')};
+               disc: G.disc, trades: G.trades, wins: G.wins, end: why, low: Math.round(G.minDay), high: Math.round(G.maxDay), piece: G.path.pieces.join('-'),
+               speed: G.rt ? Math.round(G.simT/G.rt) : G.speed, speedIn: spdIn(G)};
+  const wn = G.res.filter(x => x > 0), ls = G.res.filter(x => x <= 0), tot = a => a.reduce((x, y) => x + y, 0);
+  rec.losses = ls.length; rec.avgWin = wn.length ? Math.round(tot(wn)/wn.length) : 0; rec.avgLoss = ls.length ? Math.round(tot(ls)/ls.length) : 0;
+  if (G.res.length) rec.bestTrade = Math.round(Math.max(...G.res));
+  if (G.cut){ rec.cut = G.cut; rec.autoCuts = G.autoCuts; }
   if (why !== 'quit' || G.trades > 0){ HIST.push(rec); saveHist(); }
-  const endTxt = {close: 'Session over', stop: 'Hard stop hit', banked: 'Good day banked', quit: 'Ended early', lock: 'Lockout'}[why];
+  const endTxt = {close: 'Session over', stop: 'Hard stop hit', banked: 'Good day banked', quit: 'Ended early', lock: 'Lockout', tries: 'All ' + TRIES + ' tries used'}[why];
   $('rTitle').textContent = G.M.name + ': ' + endTxt;
   let h = lockCard() + '<div class="card"><div class="row" style="justify-content:space-between"><div><div class="lbl">Result</div><div class="big ' + cls(res) + '">' + money(res) + '</div></div>'
         + '<div style="text-align:right"><div class="lbl">Discipline</div><div class="big ' + cls(G.disc) + '">' + (G.disc > 0 ? '+' : '') + G.disc + '</div></div></div>'
         + '<div style="margin-top:8px;color:var(--dim)">' + G.trades + ' trades, ' + G.wins + ' winners. Day low ' + money(G.minDay) + ', day high ' + money(G.maxDay)
-        + (G.mode === 'losing' ? '. Started at ' + money(G.startReal) + ', change ' + money(gained) : '') + '. Piece ' + G.path.pieces.join(', ') + '.</div></div>';
+        + (G.mode === 'losing' ? '. Started at ' + money(G.startReal) + ', change ' + money(gained) : '') + '. Piece ' + G.path.pieces.join(', ') + '. Average speed ' + rec.speed + 'x' + (rec.speedIn ? ', in a trade ' + rec.speedIn + 'x' : '') + '.</div></div>';
+  if (G.cut && G.res.length){ const best = Math.max(...G.res);
+    h += '<div class="card"><table><tr><th>Small losses, big wins</th><th></th></tr>'
+       + '<tr><td>Losing tries (cut for you / closed by you)</td><td>' + ls.length + ' (' + G.autoCuts + ' / ' + (ls.length - G.autoCuts) + ')</td></tr>'
+       + '<tr><td>What the losses cost</td><td class="dn">' + money(tot(ls)) + '</td></tr><tr><td>What the wins made</td><td class="up">' + money(tot(wn)) + '</td></tr>'
+       + '<tr><td>Best trade</td><td class="' + cls(best) + '">' + money(best) + (best > 0 ? ' = ' + (best/G.cut).toFixed(1) + ' x the cut' : '') + '</td></tr></table></div>'; }
   h += '<div class="card log"><b>What happened</b><br>' + (G.log.length ? G.log.map(l => '<span class="pill ' + cls(l.pts) + '">' + (l.pts > 0 ? '+' : '') + l.pts + '</span>' + (G.mode === 'day' || G.mode === 'losing' ? fmtClock(l.t) : Math.floor(l.t/60) + 'm') + ' ' + l.txt).join('<br>') : 'Nothing flagged.') + '</div>';
   $('rBody').innerHTML = h; const m = G.mode; $('rAgain').onclick = () => startSession(m);
   show('sResult');
@@ -862,11 +916,14 @@ function showStats(){
     h += '<table style="margin-top:8px"><tr><th>Year of the real day</th><th>Trades</th><th>Total pts</th></tr>' + Object.keys(yrs).sort().map(y => { const tot = yrs[y].reduce((s, x) => s + x.pnl, 0); return '<tr><td>' + y + '</td><td>' + yrs[y].length + '</td><td class="' + cls(tot) + '">' + money(tot) + '</td></tr>'; }).join('') + '</table>';
     h += '<button class="mbtn" style="text-align:center;margin-top:8px" onclick="exportTrades()">Save Swing trades as CSV</button>';
   }
-  h += '</div>' + spStatsCard() + '<div class="card"><b>Sessions</b><br>';
+  const tg = se.filter(x => x.mode === 'tight' && x.trades), ns = se.filter(x => x.mode === 'sprint' && x.trades && x.avgLoss !== undefined);
+  const perLoss = a => { const n = a.reduce((s, x) => s + x.losses, 0); return n ? money(a.reduce((s, x) => s + x.losses*x.avgLoss, 0)/n) : '-'; };
+  h += '</div>' + spStatsCard() + '<div class="card"><b>Sprint: tight losses</b><br>' + (tg.length ? tg.length + ' runs, ' + money(avg(tg, x => x.pnl)) + ' per run. Runs with a win of 5 x the cut or more: <b class="up">' + tg.filter(x => x.bestTrade >= 5*x.cut).length + '</b>.' : 'No runs yet.')
+    + '<br>Does it carry over? Average losing trade: tight <b>' + perLoss(tg) + '</b>, normal Sprint since 8 Dec (last 20) <b>' + perLoss(last(ns, 20)) + '</b>, where nobody cuts for you.</div><div class="card"><b>Sessions</b><br>';
   if (se.length){
     const stops = se.filter(x => x.end === 'stop').length;
     h += se.length + ' sessions. Average result ' + money(avg(se, x => x.pnl)) + ', average discipline ' + (avg(se, x => x.disc)).toFixed(1) + '. Hard stops: <b class="' + (stops ? 'dn' : 'up') + '">' + stops + '</b> (' + Math.round(stops/se.length*100) + '%).';
-    h += '<table style="margin-top:8px"><tr><th>When</th><th>Mode</th><th>Result</th><th>Disc.</th><th>End</th></tr>' + last(se, 25).reverse().map(x => '<tr><td>' + x.when.slice(5) + '</td><td>' + MODES[x.mode].name + '</td><td class="' + cls(x.pnl) + '">' + money(x.pnl) + '</td><td class="' + cls(x.disc) + '">' + x.disc + '</td><td>' + x.end + '</td></tr>').join('') + '</table>';
+    h += '<table style="margin-top:8px"><tr><th>When</th><th>Mode</th><th>Result</th><th>Disc.</th><th>End</th><th>Speed in trade</th></tr>' + last(se, 25).reverse().map(x => '<tr><td>' + x.when.slice(5) + '</td><td>' + MODES[x.mode].name + '</td><td class="' + cls(x.pnl) + '">' + money(x.pnl) + '</td><td class="' + cls(x.disc) + '">' + x.disc + '</td><td>' + x.end + '</td><td>' + (x.speedIn ? x.speedIn + 'x' : '-') + '</td></tr>').join('') + '</table>';
   } else h += 'No sessions yet.';
   h += '</div>';
   $('stBody').innerHTML = h; show('sStats');
@@ -879,7 +936,7 @@ function exportTrades(){
 }
 function exportCsv(){
   const cols = ['when','type','mode','pnl','start','disc','trades','wins','end','low','high','score','max','pct','right','bigWhenLosing',
-                'piece','rule','always','breaks','tail','losses','avgWin','avgLoss','bigWins','early','midway','late','skips','lossAdds'];
+                'piece','rule','always','breaks','tail','losses','avgWin','avgLoss','bigWins','early','midway','late','skips','lossAdds','speed','speedIn','cut','autoCuts','bestTrade'];
   const csv = cols.join(',') + '\n' + HIST.map(h => cols.map(c => h[c] === undefined ? '' : h[c]).join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'}));
   a.download = 'SizeGym_history_' + new Date().toISOString().slice(0,10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
@@ -950,10 +1007,11 @@ function cbStatus(){
   $('cbAvg').textContent = r.done ? '' : ('avg ' + (r.lots.reduce((x, y) => x + y, 0)/r.lots.length).toFixed(1) + '   = ' + money(open*S.min) + ' at ' + S.min + '/pt');
 }
 function cbPlay(){
-  const r = CB.r; let last = performance.now();
+  const r = CB.r; let last = performance.now(), acc = 0;
   const step = now => {
     if (!CB || CB.r !== r || r.done) return;
-    const n = Math.max(1, Math.round((now - last)/1000*24)); last = now;      // 24 steps of 10 s a second = 4 min of market a second
+    const dt = Math.max(0, Math.min(0.25, (now - last)/1000)), ps = 24*S.pace; last = now; spdAdd(CB, dt, ps*10);
+    acc += dt*ps; const n = Math.floor(acc); acc -= n;      // full speed: 24 steps of 10 s a second = 4 min of market a second
     for (let j = 0; j < n; j++){
       if (r.cur >= r.path.n - 1){ cbFinish(r.path.n - 1, 'time up (90 min)'); return; }
       r.cur++; const v = r.path.p[r.cur], sp = S.spread, avg = r.lots.reduce((x, y) => x + y, 0)/r.lots.length;
@@ -1008,7 +1066,7 @@ function cbEnd(){
   const you = sum(r => r.pnl), rule = sum(r => r.res.rule.pnl), always = sum(r => r.res.always.pnl), never = sum(r => r.res.never.pnl);
   const tail = R.filter(r => !r.backFirst).length, br = sum(r => r.breaks);
   const rec = {when: new Date().toISOString().slice(0,16).replace('T',' '), type: 'comeback', mode: 'comeback', pnl: Math.round(you), rule: Math.round(rule),
-               always: Math.round(always), breaks: br, tail};
+               always: Math.round(always), breaks: br, tail, speedIn: spdIn(CB)};
   HIST.push(rec); saveHist();
   const row = (n, v, b) => '<tr><td>' + n + '</td><td class="' + cls(v) + '">' + money(v) + '</td><td class="' + cls(v) + '">' + money(v*S.min) + '</td><td>' + (b || '') + '</td></tr>';
   let h = lockCard() + '<div class="card"><div class="row" style="justify-content:space-between"><div><div class="lbl">Rule breaks</div><div class="big ' + (br ? 'dn' : 'up') + '">' + br + '</div></div>'
@@ -1086,7 +1144,8 @@ function enPlayTo(target, perSec, done){
   const r = EN.r; let last = performance.now(), acc = 0;
   const step = ts => {
     if (!EN || EN.r !== r) return;
-    acc += Math.min(0.25, (ts - last)/1000)*perSec; last = ts; const k = Math.floor(acc); acc -= k;
+    const dt = Math.max(0, Math.min(0.25, (ts - last)/1000)), ps = perSec*S.pace; if (r.lots.length && !r.done) spdAdd(EN, dt, ps*10);
+    acc += dt*ps; last = ts; const k = Math.floor(acc); acc -= k;
     r.cur = Math.min(target, r.cur + k); enDraw();
     if (r.cur >= target){ if (done) done(); return; }
     EN.raf = requestAnimationFrame(step);
@@ -1192,7 +1251,7 @@ function enEnd(){
   const big = T.filter(r => r.pnl >= 2*r.a).length, bigL = T.filter(r => r.pnl < -r.a).length;
   const by = k => T.filter(r => r.entryK === k).length;
   const rec = {when: new Date().toISOString().slice(0,16).replace('T',' '), type: 'entry', mode: 'swing', pnl: Math.round(EN.tot), trades: T.length, wins: W.length, losses: Lo.length,
-               avgWin: Math.round(mean(W, r => r.pnl)), avgLoss: Math.round(mean(Lo, r => r.pnl)), bigWins: big, early: by(0), midway: by(1), late: by(2), skips: R.length - T.length, lossAdds: sum(T, r => r.lossAdds)};
+               avgWin: Math.round(mean(W, r => r.pnl)), avgLoss: Math.round(mean(Lo, r => r.pnl)), bigWins: big, early: by(0), midway: by(1), late: by(2), skips: R.length - T.length, lossAdds: sum(T, r => r.lossAdds), speedIn: spdIn(EN)};
   const LA = T.filter(r => r.lossAdds > 0);
   if (R.length){ HIST.push(rec); saveHist(); }
   const row = (n, v) => '<tr><td>' + n + '</td><td class="' + cls(v) + '">' + money(v) + '</td><td class="' + cls(v) + '">' + money(v*S.min) + '</td></tr>';
@@ -1300,7 +1359,8 @@ function spPlayTo(target, perSec, done){
   const r = SP.r; let last = performance.now(), acc = 0;
   const step = ts => {
     if (!SP || SP.r !== r) return;
-    acc += Math.min(0.25, (ts - last)/1000)*perSec; last = ts; const k = Math.floor(acc); acc -= k;
+    const dt = Math.max(0, Math.min(0.25, (ts - last)/1000)), ps = perSec*S.pace; if (r.lots.length && !r.done) spdAdd(SP, dt, ps*10);
+    acc += dt*ps; last = ts; const k = Math.floor(acc); acc -= k;
     r.cur = Math.min(target, r.cur + k); spDraw();
     if (r.cur >= target){ if (done) done(); return; }
     SP.raf = requestAnimationFrame(step);
@@ -1442,7 +1502,7 @@ function spEnd(){
   const strongSide = r => (r.sp[SP_ASK] - r.sp[SP_ASK - 60]) >= 0 ? 1 : -1;               // the stronger one over the last 10 min
   const withStr = T.filter(r => r.side === strongSide(r));
   const rec = {when: new Date().toISOString().slice(0,16).replace('T',' '), type: 'spread', mode: 'spread', pnl: Math.round(SP.tot), trades: T.length, wins: W.length, losses: Lo.length,
-               avgWin: Math.round(mean(W, r => r.pnl)), avgLoss: Math.round(mean(Lo, r => r.pnl)), bigWins: big, skips: R.length - T.length, lossAdds: sum(T, r => r.lossAdds)};
+               avgWin: Math.round(mean(W, r => r.pnl)), avgLoss: Math.round(mean(Lo, r => r.pnl)), bigWins: big, skips: R.length - T.length, lossAdds: sum(T, r => r.lossAdds), speedIn: spdIn(SP)};
   if (R.length){ HIST.push(rec); saveHist(); }
   const row = (n, v) => '<tr><td>' + n + '</td><td class="' + cls(v) + '">' + money(v) + '</td></tr>';
   let h = lockCard() + '<div class="card"><div class="row" style="justify-content:space-between"><div><div class="lbl">Result (&pound;)</div><div class="big ' + cls(SP.tot) + '">' + money(SP.tot) + '</div></div>'
@@ -1498,6 +1558,7 @@ document.addEventListener('keydown', e => {
                  Numpad7: () => setSize(1), Numpad8: () => setSize(2), Numpad9: () => setSize(4), Numpad0: togglePause,
                  NumpadAdd: () => chSpeed(1), NumpadSubtract: () => chSpeed(-1)};
     if (map[k]){ e.preventDefault(); if (!(G.minMode && (k === 'Numpad8' || k === 'Numpad9'))) map[k](); }
+  } else if ((k === 'NumpadAdd' || k === 'NumpadSubtract') && (on('sCB') || on('sEN') || on('sSP'))){ e.preventDefault(); chPace(k === 'NumpadAdd' ? 1 : -1);
   } else if (on('sCB') && CB){
     const m = {Numpad2: 'OUT', Numpad5: 'HOLD', Numpad8: 'ADD'};
     if (m[k] && !$('cbAnswer').classList.contains('hide')){ e.preventDefault(); cbAct(m[k]); }
@@ -1519,7 +1580,7 @@ document.addEventListener('keydown', e => {
 // installed app: keep a copy on the phone so it works offline (only when opened from the website, not as a file)
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { navigator.serviceWorker.register('sw.js').catch(() => {}); }
 document.addEventListener('visibilitychange', () => { if (G && G.running) G.lastFrame = performance.now(); });
-menuLock();
+menuLock(); showSpeeds();
 </script>
 </body>
 </html>
