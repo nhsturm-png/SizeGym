@@ -51,6 +51,8 @@
   price went for / against your first buy, in points, spread included), stop, stopped and minutes.
   9 Dec 2026 (later): LIVE checks every 10-s step since its last look (a background tab polls only once a minute and
   missed the swing); a swing found late is offered at the level price is at now, while it has not broken its low.
+  9 Dec 2026 (later): LIVE shows the day's last swing while watching (grey EARLY / MID / LATE lines for an hour, its time
+  in the text), also one that was missed, traded or passed; on start it also looks at the last 30 minutes.
   9 Dec 2026 (later): ONE HISTORY FOR BOTH APPS. History has "Backup for the other app" (a .json file with all results,
   Swing and Spread trades and the lockout) and "Merge a backup" (adds what is new, nothing twice; the stricter lockout wins).
   The installed app and the Wi-Fi page keep separate storage (different addresses), so this is how they become one.
@@ -1323,8 +1325,13 @@ function lvBuild(ny){
 // 9 Dec 2026: every 10-s step since the last look is checked, not only the newest one. A background tab or a sleeping phone
 // polls rarely (Chrome: once a minute), and then the one step where price crossed EARLY was skipped and the swing never came.
 // A swing found late is still offered while it has not broken its low, at the level price is at now.
+function lvFired(q, s){                 // every swing of the day so far (also the ones missed or passed), for the chart
+  if (!LV.fired || LV.firedIx !== LV.ix){ LV.fired = []; LV.firedTo = 180; LV.firedIx = LV.ix; }
+  for (let f = LV.firedTo; f <= s; f++){ const st = lvDetect(q, f, true), pv = LV.fired[LV.fired.length - 1]; if (st && !(pv && pv.Ls === st.Ls)) LV.fired.push({f, L: st.L, Ls: st.Ls, a: st.a, lv: st.lv}); }      // one swing per 30-min low (as the replayer)
+  LV.firedTo = s + 1;
+}
 function lvScan(q, s){
-  const from = Math.max(180, LV.scanFrom === undefined ? s : LV.scanFrom, s - EN_WAIT); LV.scanFrom = s + 1;
+  const from = Math.max(180, LV.scanFrom === undefined ? s - EN_WAIT : LV.scanFrom, s - EN_WAIT); LV.scanFrom = s + 1;      // on start: also the last 30 min
   for (let f = from; f <= s; f++){
     const st = lvDetect(q, f); if (!st) continue;
     let broke = false; for (let k = f; k <= s; k++) if (q[k] < st.L){ broke = true; break; }
@@ -1335,10 +1342,11 @@ function lvScan(q, s){
   }
   return null;
 }
+function lvClock(f){ const t = 34200 + 10*f; return Math.floor(t/3600) + ':' + String(Math.floor(t/60) % 60).padStart(2, '0'); }
 function lvLow(q, s){ let L = Infinity; for (let k = Math.max(0, s - 180); k < s; k++) if (q[k] < L) L = q[k]; return isFinite(L) ? L : q[s]; }
-function lvDetect(q, s){
+function lvDetect(q, s, any){
   // the drill's rule, on prices up to now only: 30 min after a low, price is one 5-min range above it (and was not a step ago)
-  if (s < 180 || s < LV.cool) return null;
+  if (s < 180 || (!any && s < LV.cool)) return null;
   let L = Infinity, Ls = 0; for (let k = s - 180; k < s; k++) if (q[k] < L){ L = q[k]; Ls = k; }
   const b1 = Math.floor(s/30), b0 = Math.max(0, b1 - 18); let a = 0, nb = 0;
   for (let b = b0; b < b1; b++){ let lo = Infinity, hi = -Infinity; for (let k = b*30; k <= Math.min(s, b*30 + 30); k++){ if (q[k] < lo) lo = q[k]; if (q[k] > hi) hi = q[k]; } a += hi - lo; nb++; }
@@ -1360,11 +1368,14 @@ function lvStep(){
   r.path = P; r.q = q; r.n = ns; r.cur = s;
   const stale = lvStale(), sw = stale ? 'PRICES STOPPED ' + Math.round((Date.now() - LV.lastChg)/1000) + ' s - no BUY / ADD.  ' : '';
   if (r.phase === 'watch'){
+    lvFired(q, s);
     const st = stale ? null : lvScan(q, s);
     if (st){ Object.assign(r, st); r.phase = 'entry'; lvBeep(); lvBar(); enAskEntry();
              if (st.late > 1) $('enSub').textContent = 'Found ' + Math.round(st.late/6) + ' min late (the page was in the background). ' + $('enSub').textContent; }
     else { r.L = lvLow(q, s); $('enAsk').textContent = 'LIVE ' + IXN[LV.ix] + ': watching for a swing up off the 30-min low ...';
-           $('enSub').textContent = sw + (s < 180 ? 'Needs 30 minutes of today (from 10:00 New York).' : 'Now ' + Math.round(q[s] - r.L) + ' pts above the 30-min low.'); }
+           const ms = LV.fired.length ? LV.fired[LV.fired.length - 1] : null, mt = ms ? lvClock(ms.f) : '';
+           $('enSub').textContent = sw + (s < 180 ? 'Needs 30 minutes of today (from 10:00 New York).' : 'Now ' + Math.round(q[s] - r.L) + ' pts above the 30-min low.')
+             + (ms ? ' Last swing: ' + mt + ' (EARLY ' + ms.lv[0].toFixed(1) + ', a = ' + Math.round(ms.a) + '), ' + (q.slice(ms.f, s + 1).some(x => x < ms.L) ? 'it broke its low since.' : 'still above its low.') : ''); }
   } else if (r.phase === 'entry'){
     if (q[s] < r.L){ enFinish('No trade: the swing broke its low while you looked', false); }
     else if (s - r.waitFrom > EN_WAIT){ enFinish('No trade: no answer for 30 min', false); }
@@ -1539,6 +1550,11 @@ function enFinish(how, traded){
 }
 function enMarks(macro){
   const r = EN.r, m = [{price: r.L, col: '#ffe14d', txt: macro ? '30-min low' : '30-min low (idea wrong below)'}];
+  if (r.phase === 'watch' && LV && LV.fired && LV.fired.length){         // LIVE: the last swing of the day (missed, traded or passed), dimmed
+    const ms = LV.fired[LV.fired.length - 1], mt = lvClock(ms.f);
+    if (r.cur - ms.f <= 360){ if (!macro && Math.abs(ms.L - r.L) > 0.05) m.push({price: ms.L, col: '#8a8a96', txt: mt + ' low'}); }
+    if (r.cur - ms.f <= 360) for (let k = 0; k < 3; k++) m.push({price: ms.lv[k], col: '#8a8a96', txt: macro ? (k ? '' : mt) : mt + ' ' + EN_NAMES[k] + ' +' + Math.round(ms.lv[k] - ms.L)});
+  }
   if (!macro && (r.phase === 'lead' || r.phase === 'entry')) for (let k = r.lvl; k < 3; k++) m.push({price: r.lv[k], col: '#00e0e0', txt: EN_NAMES[k] + ' +' + Math.round(r.lv[k] - r.L)});
   if (r.lots.length){ const avg = r.lots.reduce((x, y) => x + y, 0)/r.lots.length; m.push({price: avg, col: '#3fa0ff', txt: macro ? 'you' : 'your average (' + r.lots.length + ')'}); }
   if (r.lots.length && !r.done){ const sp_ = enStopPx(r); if (sp_ !== null && S.enStop !== 'low') m.push({price: sp_, col: '#ffa040', txt: macro ? 'stop' : 'STOP'}); }
