@@ -53,6 +53,10 @@
   missed the swing); a swing found late is offered at the level price is at now, while it has not broken its low.
   9 Dec 2026 (later): LIVE shows the day's last swing while watching (grey EARLY / MID / LATE lines for an hour, its time
   in the text), also one that was missed, traded or passed; on start it also looks at the last 30 minutes.
+  9 Dec 2026 (evening): the close-up always draws all three levels (EARLY / MID-WAY / LATE): the ones still ahead in cyan,
+  the ones already passed in grey, also while you are in the trade.
+  9 Dec 2026 (evening): on a phone (no folder picker) Swing entry LIVE jumps to the Wi-Fi page on the PC
+  (http://<PC>:8765/TradingGym.html#live), which starts LIVE by itself. The address is asked once and kept (Settings).
   9 Dec 2026 (later): ONE HISTORY FOR BOTH APPS. History has "Backup for the other app" (a .json file with all results,
   Swing and Spread trades and the lockout) and "Merge a backup" (adds what is new, nothing twice; the stricter lockout wins).
   The installed app and the Wi-Fi page keep separate storage (different addresses), so this is how they become one.
@@ -370,6 +374,7 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
     <label class="set">Lockout after losing (£ from the day's best)<input id="sLockLoss" type="number" step="10" min="50"></label>
     <label class="set">Lockout length (minutes)<input id="sLockMin" type="number" step="5" min="5" max="240"></label>
     <div class="sub" id="sLockNote"></div>
+    <label class="set">PC address for LIVE on the phone (TradingGymServer)<input id="sPcAddr" type="text" placeholder="192.168.1.23:8765" style="width:170px"></label>
     <label class="set">Swing entry stop<select id="sEnStop"><option value="1a">1 x the 5-min range (a) against you</option><option value="0.5a">half a against you</option><option value="low">under the 30-min low</option><option value="off">off</option></select></label>
     <div class="sub">Swing entry (replay and LIVE) closes the trade by itself here. 'Against you' is counted from your average buy, spread included, so an ADD moves it.</div>
     <label class="set">Your own data file (TrainerChunks / SpreadChunks .json)<input type="file" id="sFile" accept=".json" style="width:170px"></label>
@@ -424,14 +429,14 @@ function spdIn(o){ return o.rtIn ? Math.round(o.mtIn/o.rtIn) : undefined; }
 function showSettings(){
   sMin.value = S.min; sStop.value = S.stop; sSpread.value = S.spread; sTimer.value = S.timer;
   sSpd.innerHTML = SPEEDS.map(v => '<option value="'+v+'"'+(v==S.spd?' selected':'')+'>'+v+'x</option>').join('');
-  sLockLoss.value = S.lockLoss; sLockMin.value = S.lockMin; sEnStop.value = S.enStop;
+  sLockLoss.value = S.lockLoss; sLockMin.value = S.lockMin; sEnStop.value = S.enStop; sPcAddr.value = lsGet('tg_pc_addr', '');
   const L = isLocked(); sLockLoss.disabled = sLockMin.disabled = L;
   $('sLockNote').textContent = L ? 'The lockout settings can\'t be changed while you are locked out.' : '';
   show('sSettings');
 }
 function saveSettings(){
   S.min = Math.max(0.1, +sMin.value || DEF.min); S.stop = Math.max(10, +sStop.value || DEF.stop);
-  S.spread = Math.max(0, +sSpread.value || 0); S.spd = +sSpd.value; S.timer = +sTimer.value; S.enStop = sEnStop.value;
+  S.spread = Math.max(0, +sSpread.value || 0); S.spd = +sSpd.value; S.timer = +sTimer.value; S.enStop = sEnStop.value; lsSet('tg_pc_addr', pcAddr(sPcAddr.value));
   if (!isLocked()){ S.lockLoss = Math.max(50, +sLockLoss.value || DEF.lockLoss); S.lockMin = Math.max(5, Math.min(240, +sLockMin.value || DEF.lockMin)); }
   lsSet('sizegym_settings', S); show('sMenu');
 }
@@ -1232,6 +1237,18 @@ async function lvServer(){
   if (!/^https?:$/.test(location.protocol) || /github\.io$/.test(location.hostname)) return false;
   try { const r = await fetch('/live/ping', {cache: 'no-store'}); return r.ok && (await r.text()) === 'ok'; } catch (e){ return false; }
 }
+// The installed icon app (from GitHub, https) can't read the PC over home Wi-Fi (browsers block http inside the home network
+// from an https page), so on a phone Swing entry LIVE jumps to the Wi-Fi page on the PC, which starts LIVE by itself (#live).
+function pcAddr(a){ a = String(a || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, ''); if (a && !/:\d+$/.test(a)) a += ':8765'; return a; }
+function lvJump(){
+  let a = pcAddr(lsGet('tg_pc_addr', ''));
+  if (!a){
+    a = pcAddr(prompt('Swing entry LIVE runs on the Wi-Fi page of your PC.\nType the address TradingGymServer shows when it starts (for example 192.168.1.23:8765). It is remembered; change it in Settings.'));
+    if (!a) return; lsSet('tg_pc_addr', a);
+  }
+  if (!confirm('Opening http://' + a + '/TradingGym.html (Swing entry LIVE).\nIf it does not open: start TradingGymServer on the PC, same Wi-Fi, and check the address in Settings.\nThe Wi-Fi page keeps its own history: use Backup for the other app to combine.')) return;
+  location.href = 'http://' + a + '/TradingGym.html#live';
+}
 async function startLiveSwing(){
   if (guardLock()) return;
   const srv = await lvServer();
@@ -1241,7 +1258,8 @@ async function startLiveSwing(){
     show('sEN'); document.querySelector('#sEN .pace').style.visibility = 'hidden'; lvNext(true);
     LV.timer = setInterval(lvPoll, 500); lvPoll(); return;
   }
-  if (!window.showDirectoryPicker){ alert('Live needs either Chrome or Edge on the laptop, or on the phone: start TradingGymServer on the PC and open the address it shows (same Wi-Fi).'); return; }
+  if (!window.showDirectoryPicker){ lvJump(); return; }
+  if (false){ alert('Live needs either Chrome or Edge on the laptop, or on the phone: start TradingGymServer on the PC and open the address it shows (same Wi-Fi).'); return; }
   let dir = await idbGet('liveDir');
   try { if (dir && (await dir.queryPermission({mode: 'read'})) !== 'granted' && (await dir.requestPermission({mode: 'read'})) !== 'granted') dir = null; } catch (e){ dir = null; }
   if (!dir){
@@ -1555,7 +1573,11 @@ function enMarks(macro){
     if (r.cur - ms.f <= 360){ if (!macro && Math.abs(ms.L - r.L) > 0.05) m.push({price: ms.L, col: '#8a8a96', txt: mt + ' low'}); }
     if (r.cur - ms.f <= 360) for (let k = 0; k < 3; k++) m.push({price: ms.lv[k], col: '#8a8a96', txt: macro ? (k ? '' : mt) : mt + ' ' + EN_NAMES[k] + ' +' + Math.round(ms.lv[k] - ms.L)});
   }
-  if (!macro && (r.phase === 'lead' || r.phase === 'entry')) for (let k = r.lvl; k < 3; k++) m.push({price: r.lv[k], col: '#00e0e0', txt: EN_NAMES[k] + ' +' + Math.round(r.lv[k] - r.L)});
+  if (!macro && r.lv && r.lv.length === 3 && ['lead', 'entry', 'waitlvl', 'manage'].includes(r.phase)) for (let k = 0; k < 3; k++){      // all three levels; passed ones grey
+    let hi = -Infinity; if (r.q && r.at && r.at[0] !== null) for (let j = r.at[0]; j <= r.cur; j++) if (r.q[j] > hi) hi = r.q[j];
+    const ahead = r.phase === 'manage' ? hi < r.lv[k] : k >= r.lvl;
+    m.push({price: r.lv[k], col: ahead ? '#00e0e0' : '#8a8a96', txt: EN_NAMES[k] + ' +' + Math.round(r.lv[k] - r.L) + (ahead ? '' : ' (passed)')});
+  }
   if (r.lots.length){ const avg = r.lots.reduce((x, y) => x + y, 0)/r.lots.length; m.push({price: avg, col: '#3fa0ff', txt: macro ? 'you' : 'your average (' + r.lots.length + ')'}); }
   if (r.lots.length && !r.done){ const sp_ = enStopPx(r); if (sp_ !== null && S.enStop !== 'low') m.push({price: sp_, col: '#ffa040', txt: macro ? 'stop' : 'STOP'}); }
   return m;
@@ -1907,6 +1929,7 @@ document.addEventListener('keydown', e => {
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { navigator.serviceWorker.register('sw.js').catch(() => {}); }
 document.addEventListener('visibilitychange', () => { if (G && G.running) G.lastFrame = performance.now(); });
 menuLock(); showSpeeds();
+if (location.hash === '#live'){ history.replaceState(null, '', location.pathname); setTimeout(startLiveSwing, 300); }      // opened from the icon app's LIVE button
 </script>
 </body>
 </html>
