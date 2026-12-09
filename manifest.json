@@ -1,6 +1,6 @@
 {
- "name": "Size Gym",
- "short_name": "Size Gym",
+ "name": "Trading Gym",
+ "short_name": "Trading Gym",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
