@@ -45,6 +45,12 @@
   price has not moved for 10 s. Trades are saved with the real date and time; history mode 'swing-live'.
   9 Dec 2026 (later): LIVE ON THE PHONE over home Wi-Fi: opened from the PC's TradingGymServer (http://<PC>:8765/TradingGym.html)
   the live drill fetches the LiveTicks file from that server instead of reading the folder.
+  9 Dec 2026 (later): SWING ENTRY STOP. A hard stop in Swing entry (replay and LIVE), setting 'Swing entry stop': 1 x the
+  5-min range (a) against your average (default), half a, under the 30-min low, or off. It closes the trade by itself at the
+  first 10-s step past it (so a fast move can go past it). The trade log (Export trades) now also has a, mfe, mae (how far
+  price went for / against your first buy, in points, spread included), stop, stopped and minutes.
+  9 Dec 2026 (later): LIVE checks every 10-s step since its last look (a background tab polls only once a minute and
+  missed the swing); a swing found late is offered at the level price is at now, while it has not broken its low.
   9 Dec 2026 (later): ONE HISTORY FOR BOTH APPS. History has "Backup for the other app" (a .json file with all results,
   Swing and Spread trades and the lockout) and "Merge a backup" (adds what is new, nothing twice; the stricter lockout wins).
   The installed app and the Wi-Fi page keep separate storage (different addresses), so this is how they become one.
@@ -164,6 +170,7 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
     <div class="card"><b>4. Lockout.</b> Lose 300 (setting) from your best result of the day, counted across Sessions, Come back and Swing entry together: everything closes and those are <b>locked for 1 hour</b> (setting). The Size Call drill stays open. The count starts again after the lockout and every new day. Phone and laptop each keep their own count.</div>
     <div class="card"><b>Sprint: tight losses.</b> Each trade is closed when its open loss reaches the cut (spread included). A fast move can go slightly past it. 5 tries, then the run ends. Adding only while the trade is in profit. SELL on a long (or BUY on a short) only reduces or closes. All the other rules stay on.</div>
     <div class="card"><b>Sprint: quick profits.</b> The mirror of tight losses. Each trade is closed when its open PROFIT reaches the cut (spread included). A fast move can go slightly past it. Losses are not cut for you: the normal rules (add-ration, hard stop, lockout) apply. 5 tries, then the run ends. SELL on a long (or BUY on a short) only reduces or closes. History compares normal Sprint, tight losses and quick profits side by side.</div>
+    <div class="card"><b>Swing entry stop</b> (setting, also LIVE): the trade is closed by itself when price reaches the stop. <b>1 a</b> (default) = your average buy minus one 5-min range, the same line as 'small loss' for one unit (with adds the loss is a per unit, so it can still count as 'loss too big' in total; a fast move can also jump past it); <b>half a</b> = half of that; <b>under the 30-min low</b> = where the swing idea is wrong (from MID-WAY or LATE that is 2 or 3 a away); <b>off</b> = no stop. An ADD moves the stop with your average. The stop is drawn on the chart (yellow).</div>
     <div class="card"><b>Discipline score</b> (Sessions): <span class="up">+</span> stepping back when down, sizing up only on a good day in a winning trade, finishing without a stop. <span class="dn">&minus;</span> adding to losers, size above minimum while down on the day, a bigger trade straight after a loss (revenge), scale-outs, floor and stop hits.</div>
     <div class="card"><b>Size Call scoring</b> (your principle: <i>tight when losing, build size patiently when it goes well</i>):<br>
       &bull; Close to the floor/stop (cushion under 25% of the stop): EXIT.<br>
@@ -361,6 +368,8 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
     <label class="set">Lockout after losing (£ from the day's best)<input id="sLockLoss" type="number" step="10" min="50"></label>
     <label class="set">Lockout length (minutes)<input id="sLockMin" type="number" step="5" min="5" max="240"></label>
     <div class="sub" id="sLockNote"></div>
+    <label class="set">Swing entry stop<select id="sEnStop"><option value="1a">1 x the 5-min range (a) against you</option><option value="0.5a">half a against you</option><option value="low">under the 30-min low</option><option value="off">off</option></select></label>
+    <div class="sub">Swing entry (replay and LIVE) closes the trade by itself here. 'Against you' is counted from your average buy, spread included, so an ADD moves it.</div>
     <label class="set">Your own data file (TrainerChunks / SpreadChunks .json)<input type="file" id="sFile" accept=".json" style="width:170px"></label>
     <div class="sub">The data file is TrainerChunks.json made by Make_Trainer_Chunks.bat. The data built into this file works without it; a loaded file is used until you close the page.</div>
     <div class="row"><button class="mbtn" style="text-align:center" onclick="saveSettings()">Save</button><button class="mbtn" style="text-align:center" onclick="show('sMenu')">Cancel</button></div>
@@ -388,7 +397,7 @@ loadData(BUILTIN);
 // SETTINGS + STORAGE
 // =====================================================================================================
 const SPEEDS = [5, 10, 20, 40, 60, 100, 150];
-const DEF = {min: 0.5, stop: 300, spread: 1.0, spd: 40, timer: 8, lockLoss: 300, lockMin: 60, pace: 1, cut: 10};
+const DEF = {min: 0.5, stop: 300, spread: 1.0, spd: 40, timer: 8, lockLoss: 300, lockMin: 60, pace: 1, cut: 10, enStop: '1a'};
 function lsGet(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } }
 function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
 let S = Object.assign({}, DEF, lsGet('sizegym_settings', {}));
@@ -413,14 +422,14 @@ function spdIn(o){ return o.rtIn ? Math.round(o.mtIn/o.rtIn) : undefined; }
 function showSettings(){
   sMin.value = S.min; sStop.value = S.stop; sSpread.value = S.spread; sTimer.value = S.timer;
   sSpd.innerHTML = SPEEDS.map(v => '<option value="'+v+'"'+(v==S.spd?' selected':'')+'>'+v+'x</option>').join('');
-  sLockLoss.value = S.lockLoss; sLockMin.value = S.lockMin;
+  sLockLoss.value = S.lockLoss; sLockMin.value = S.lockMin; sEnStop.value = S.enStop;
   const L = isLocked(); sLockLoss.disabled = sLockMin.disabled = L;
   $('sLockNote').textContent = L ? 'The lockout settings can\'t be changed while you are locked out.' : '';
   show('sSettings');
 }
 function saveSettings(){
   S.min = Math.max(0.1, +sMin.value || DEF.min); S.stop = Math.max(10, +sStop.value || DEF.stop);
-  S.spread = Math.max(0, +sSpread.value || 0); S.spd = +sSpd.value; S.timer = +sTimer.value;
+  S.spread = Math.max(0, +sSpread.value || 0); S.spd = +sSpd.value; S.timer = +sTimer.value; S.enStop = sEnStop.value;
   if (!isLocked()){ S.lockLoss = Math.max(50, +sLockLoss.value || DEF.lockLoss); S.lockMin = Math.max(5, Math.min(240, +sLockMin.value || DEF.lockMin)); }
   lsSet('sizegym_settings', S); show('sMenu');
 }
@@ -1004,7 +1013,7 @@ function showStats(){
   $('stBody').innerHTML = h; show('sStats');
 }
 function exportTrades(){
-  const cols = ['when','date','time','soFar','day','entry','adds','lossAdds','pnl','gbp','result','piece'];
+  const cols = ['when','date','time','soFar','day','entry','adds','lossAdds','pnl','gbp','result','piece','a','mfe','mae','stop','stopped','minutes'];
   const csv = cols.join(',') + '\n' + TRADES.map(t => cols.map(c => t[c] === undefined || t[c] === null ? '' : t[c]).join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'}));
   a.download = 'TradingGym_swing_trades_' + new Date().toISOString().slice(0,10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
@@ -1311,6 +1320,21 @@ function lvBuild(ny){
   LV.path = {t, p, n, pieces: null};
   return true;
 }
+// 9 Dec 2026: every 10-s step since the last look is checked, not only the newest one. A background tab or a sleeping phone
+// polls rarely (Chrome: once a minute), and then the one step where price crossed EARLY was skipped and the swing never came.
+// A swing found late is still offered while it has not broken its low, at the level price is at now.
+function lvScan(q, s){
+  const from = Math.max(180, LV.scanFrom === undefined ? s : LV.scanFrom, s - EN_WAIT); LV.scanFrom = s + 1;
+  for (let f = from; f <= s; f++){
+    const st = lvDetect(q, f); if (!st) continue;
+    let broke = false; for (let k = f; k <= s; k++) if (q[k] < st.L){ broke = true; break; }
+    if (broke) continue;
+    for (let k = 1; k < 3; k++) for (let j = st.at[k-1]; j !== null && j <= s; j++) if (q[j] >= st.lv[k]){ st.at[k] = j; break; }
+    st.lvl = st.at[2] !== null ? 2 : st.at[1] !== null ? 1 : 0; st.waitFrom = s; st.late = s - f;
+    return st;
+  }
+  return null;
+}
 function lvLow(q, s){ let L = Infinity; for (let k = Math.max(0, s - 180); k < s; k++) if (q[k] < L) L = q[k]; return isFinite(L) ? L : q[s]; }
 function lvDetect(q, s){
   // the drill's rule, on prices up to now only: 30 min after a low, price is one 5-min range above it (and was not a step ago)
@@ -1336,8 +1360,9 @@ function lvStep(){
   r.path = P; r.q = q; r.n = ns; r.cur = s;
   const stale = lvStale(), sw = stale ? 'PRICES STOPPED ' + Math.round((Date.now() - LV.lastChg)/1000) + ' s - no BUY / ADD.  ' : '';
   if (r.phase === 'watch'){
-    const st = lvDetect(q, s);
-    if (st && !stale){ Object.assign(r, st); r.phase = 'entry'; lvBeep(); lvBar(); enAskEntry(); }
+    const st = stale ? null : lvScan(q, s);
+    if (st){ Object.assign(r, st); r.phase = 'entry'; lvBeep(); lvBar(); enAskEntry();
+             if (st.late > 1) $('enSub').textContent = 'Found ' + Math.round(st.late/6) + ' min late (the page was in the background). ' + $('enSub').textContent; }
     else { r.L = lvLow(q, s); $('enAsk').textContent = 'LIVE ' + IXN[LV.ix] + ': watching for a swing up off the 30-min low ...';
            $('enSub').textContent = sw + (s < 180 ? 'Needs 30 minutes of today (from 10:00 New York).' : 'Now ' + Math.round(q[s] - r.L) + ' pts above the 30-min low.'); }
   } else if (r.phase === 'entry'){
@@ -1351,7 +1376,8 @@ function lvStep(){
     else if (s - r.waitFrom > EN_WAIT) enFinish('No trade: the swing stalled for 30 min before ' + EN_NAMES[k].toLowerCase(), false);
     else $('enSub').textContent = sw + 'Now +' + Math.round(q[s] - r.L) + ', ' + EN_NAMES[k].toLowerCase() + ' at +' + Math.round(r.lv[k] - r.L) + '.';
   } else if (r.phase === 'manage'){
-    if (s >= r.endS) enFinish('20 minutes up, closed at market', true);
+    if (enStopHit(r)) enStopOut(r);
+    else if (s >= r.endS) enFinish('20 minutes up, closed at market', true);
     else { enAskManage(); if (sw) $('enSub').textContent = sw + $('enSub').textContent; }
   } else if (r.phase === 'reveal') lvOut();
   enDraw();
@@ -1390,6 +1416,16 @@ function enStop(){ if (EN) cancelAnimationFrame(EN.raf); if (LV){ clearInterval(
 function enQuit(){ if (EN && EN.live && EN.rounds.length) enEnd(); else { enStop(); show('sMenu'); } }
 function enPanels(which){ ['enEntry','enManage','enReveal'].forEach(id => $(id).classList.toggle('hide', id !== which)); }
 function enOpen(r){ const v = r.q[r.cur]; return r.lots.reduce((s, e) => s + (v - S.spread/2 - e), 0); }
+// ---- SWING ENTRY STOP (setting S.enStop): the price (mid) where the trade is closed by itself, or null
+function enStopPx(r){
+  if (!r.lots.length || S.enStop === 'off') return null;
+  if (S.enStop === 'low') return r.L;
+  const k = S.enStop === '0.5a' ? 0.5 : 1, avg = r.lots.reduce((x, y) => x + y, 0)/r.lots.length;
+  return avg + S.spread/2 - k*r.a;
+}
+function enStopHit(r){ const px = enStopPx(r); return px !== null && r.q[r.cur] <= px; }
+function enStopTxt(){ return S.enStop === 'off' ? 'Stop: off.' : S.enStop === 'low' ? 'Stop: under the 30-min low.' : 'Stop: ' + (S.enStop === '0.5a' ? 'half a' : '1 a') + ' against your average.'; }
+function enStopOut(r){ r.stopped = true; enDraw(); enFinish('STOPPED OUT after ' + Math.round((r.cur - r.entryS)/6) + ' min (' + enStopTxt().replace('Stop: ', '').replace('.', '') + ')', true); }
 function enNext(){
   if (EN && EN.live){ lvNext(); return; }
   if (!EN) return; cancelAnimationFrame(EN.raf);
@@ -1406,7 +1442,11 @@ function enPlayTo(target, perSec, done){
     if (!EN || EN.r !== r) return;
     const dt = Math.max(0, Math.min(0.25, (ts - last)/1000)), ps = perSec*S.pace; if (r.lots.length && !r.done) spdAdd(EN, dt, ps*10);
     acc += dt*ps; last = ts; const k = Math.floor(acc); acc -= k;
-    r.cur = Math.min(target, r.cur + k); enDraw();
+    const to_ = Math.min(target, r.cur + k);
+    if (r.phase === 'manage' && r.lots.length && !r.done){
+      for (let s_ = r.cur + 1; s_ <= to_; s_++){ r.cur = s_; if (enStopHit(r)){ enStopOut(r); return; } }
+    }
+    r.cur = to_; enDraw();
     if (r.cur >= target){ if (done) done(); return; }
     EN.raf = requestAnimationFrame(step);
   };
@@ -1416,14 +1456,15 @@ function enAskEntry(){
   const r = EN.r, k = r.lvl; r.phase = 'entry'; enDraw();
   const risk = r.q[r.cur] + S.spread/2 - r.L;
   $('enAsk').innerHTML = '<span class="wh">' + EN_NAMES[k] + '</span> in the swing: +' + Math.round(r.q[r.cur] - r.L) + ' pts off the 30-min low. BUY 1 or WAIT?';
-  $('enSub').textContent = (k < 2 ? 'WAIT = look again at ' + EN_NAMES[k+1].toLowerCase() + ' (+' + Math.round(r.lv[k+1] - r.L) + '), if it gets there.' : 'WAIT = no trade this round.') + ' Risk to the low: ' + Math.round(risk) + ' pts.';
+  $('enSub').textContent = (k < 2 ? 'WAIT = look again at ' + EN_NAMES[k+1].toLowerCase() + ' (+' + Math.round(r.lv[k+1] - r.L) + '), if it gets there.' : 'WAIT = no trade this round.') + ' Risk to the low: ' + Math.round(risk) + ' pts. ' + (S.enStop === 'off' ? 'Stop: off.' : S.enStop === 'low' ? 'Stop: under the low.' : 'Stop: ' + Math.round((S.enStop === '0.5a' ? 0.5 : 1)*r.a) + ' pts below your buy.');
   enPanels('enEntry');
 }
 function enAskManage(){
   const r = EN.r; r.phase = 'manage'; enDraw();
   const o = enOpen(r), min = Math.round((r.cur - r.entryS)/6);
   $('enAsk').innerHTML = min + ' of 20 min. Long ' + r.lots.length + ', open <span class="' + cls(o) + '">' + money(o) + ' pts</span>. HOLD, ADD or EXIT?';
-  $('enSub').textContent = r.q[r.cur] < r.L ? 'Below the 30-min low: the swing idea is wrong here.' : 'The 30-min low at ' + r.L.toFixed(1) + ' is where the swing idea is wrong.';
+  const sp_ = enStopPx(r);
+  $('enSub').textContent = (r.q[r.cur] < r.L ? 'Below the 30-min low: the swing idea is wrong here.' : 'The 30-min low at ' + r.L.toFixed(1) + ' is where the swing idea is wrong.') + ' ' + (sp_ === null ? 'Stop: off.' : 'Stop at ' + sp_.toFixed(1) + ' (' + Math.round(r.q[r.cur] - sp_) + ' pts away).');
   const canAdd = r.lots.length < EN_MAXU;
   $('enAdd').disabled = !canAdd; $('enAdd').textContent = canAdd ? (o > 0 ? 'ADD 1' : 'ADD 1 (below avg)') : 'MAX ' + EN_MAXU;
   enPanels('enManage');
@@ -1457,7 +1498,7 @@ function enAct(a){
   }
   if (r.phase === 'manage' && !$('enManage').classList.contains('hide')){
     if (a === 'EXIT'){ enFinish('You exited after ' + Math.round((r.cur - r.entryS)/6) + ' min', true); return; }
-    if (a === 'ADD'){ if (r.lots.length >= EN_MAXU) return; if (enOpen(r) <= 0) r.lossAdds++; r.lots.push(r.q[r.cur] + S.spread/2); r.adds++; }
+    if (a === 'ADD'){ if (r.lots.length >= EN_MAXU) return; if (enOpen(r) <= 0) r.lossAdds++; r.lots.push(r.q[r.cur] + S.spread/2); r.adds++; if (enStopHit(r)){ enStopOut(r); return; } }
     if (a === 'ADD' || a === 'HOLD') enPlayManage();
   }
 }
@@ -1470,9 +1511,13 @@ function enFinish(how, traded){
   if (!traded) r.spot = realSpot(r.path, r.at[0]);
   const a = r.a; let v;
   r.kind = !traded ? 'no trade' : (r.pnl >= 2*a ? 'big win' : (r.pnl > 0 ? 'small win' : (r.pnl >= -a ? 'small loss' : 'loss too big')));
+  if (traded){ const e0 = r.lots[0]; let mfe = -Infinity, mae = Infinity;
+    for (let s_ = r.entryS; s_ <= r.cur; s_++){ const x = r.q[s_] - S.spread/2 - e0; if (x > mfe) mfe = x; if (x < mae) mae = x; }
+    r.mfe = mfe; r.mae = mae; }
   if (traded){ const sp = r.spot || {};
     TRADES.push({when: new Date().toISOString().slice(0,16).replace('T',' '), date: sp.date || '', time: sp.time || '', soFar: sp.soFar, day: sp.day,
-                 entry: EN_NAMES[r.entryK].toLowerCase(), adds: r.adds, lossAdds: r.lossAdds, pnl: Math.round(r.pnl), gbp: Math.round(r.pnl*S.min), result: r.kind, piece: sp.piece});
+                 entry: EN_NAMES[r.entryK].toLowerCase(), adds: r.adds, lossAdds: r.lossAdds, pnl: Math.round(r.pnl), gbp: Math.round(r.pnl*S.min), result: r.kind, piece: sp.piece,
+                 a: Math.round(r.a*10)/10, mfe: Math.round(r.mfe*10)/10, mae: Math.round(r.mae*10)/10, stop: S.enStop, stopped: r.stopped ? 1 : 0, minutes: Math.round((r.cur - r.entryS)/6)});
     saveTrades(); }
   if (!traded) v = '<span class="wh">No trade</span>';
   else if (r.pnl >= 2*a) v = '<span class="up">BIG WIN ' + money(r.pnl) + '</span>';
@@ -1496,6 +1541,7 @@ function enMarks(macro){
   const r = EN.r, m = [{price: r.L, col: '#ffe14d', txt: macro ? '30-min low' : '30-min low (idea wrong below)'}];
   if (!macro && (r.phase === 'lead' || r.phase === 'entry')) for (let k = r.lvl; k < 3; k++) m.push({price: r.lv[k], col: '#00e0e0', txt: EN_NAMES[k] + ' +' + Math.round(r.lv[k] - r.L)});
   if (r.lots.length){ const avg = r.lots.reduce((x, y) => x + y, 0)/r.lots.length; m.push({price: avg, col: '#3fa0ff', txt: macro ? 'you' : 'your average (' + r.lots.length + ')'}); }
+  if (r.lots.length && !r.done){ const sp_ = enStopPx(r); if (sp_ !== null && S.enStop !== 'low') m.push({price: sp_, col: '#ffa040', txt: macro ? 'stop' : 'STOP'}); }
   return m;
 }
 function enDraw(){
@@ -1514,7 +1560,7 @@ function enEnd(){
   const big = T.filter(r => r.pnl >= 2*r.a).length, bigL = T.filter(r => r.pnl < -r.a).length;
   const by = k => T.filter(r => r.entryK === k).length;
   const rec = {when: new Date().toISOString().slice(0,16).replace('T',' '), type: 'entry', mode: EN.live ? 'swing-live' : 'swing', pnl: Math.round(EN.tot), trades: T.length, wins: W.length, losses: Lo.length,
-               avgWin: Math.round(mean(W, r => r.pnl)), avgLoss: Math.round(mean(Lo, r => r.pnl)), bigWins: big, early: by(0), midway: by(1), late: by(2), skips: R.length - T.length, lossAdds: sum(T, r => r.lossAdds), speedIn: spdIn(EN)};
+               avgWin: Math.round(mean(W, r => r.pnl)), avgLoss: Math.round(mean(Lo, r => r.pnl)), bigWins: big, early: by(0), midway: by(1), late: by(2), skips: R.length - T.length, lossAdds: sum(T, r => r.lossAdds), speedIn: spdIn(EN), stop: S.enStop, stopped: T.filter(r => r.stopped).length};
   const LA = T.filter(r => r.lossAdds > 0);
   if (R.length){ HIST.push(rec); saveHist(); }
   const row = (n, v) => '<tr><td>' + n + '</td><td class="' + cls(v) + '">' + money(v) + '</td><td class="' + cls(v) + '">' + money(v*S.min) + '</td></tr>';
@@ -1528,7 +1574,8 @@ function enEnd(){
      + '<tr><td>Average loss</td><td class="dn">' + money(mean(Lo, r => r.pnl)) + '</td></tr>'
      + '<tr><td>Biggest win / loss</td><td><span class="up">' + money(T.length ? Math.max(...T.map(r => r.pnl)) : 0) + '</span> / <span class="dn">' + money(T.length ? Math.min(...T.map(r => r.pnl)) : 0) + '</span></td></tr>'
      + '<tr><td>Adds below your average (rounds / their result)</td><td>' + rec.lossAdds + ' (' + LA.length + ' / <span class="' + cls(sum(LA, r => r.pnl)) + '">' + money(sum(LA, r => r.pnl)) + '</span>)</td></tr>'
-     + '<tr><td>Bought early / mid-way / late</td><td>' + by(0) + ' / ' + by(1) + ' / ' + by(2) + '</td></tr></table></div>';
+     + '<tr><td>Bought early / mid-way / late</td><td>' + by(0) + ' / ' + by(1) + ' / ' + by(2) + '</td></tr>'
+     + '<tr><td>Stopped out (' + enStopTxt().replace('Stop: ', '').replace('.', '') + ')</td><td>' + T.filter(r => r.stopped).length + ' (<span class="' + cls(sum(T.filter(r => r.stopped), r => r.pnl)) + '">' + money(sum(T.filter(r => r.stopped), r => r.pnl)) + '</span>)</td></tr></table></div>';
   h += '<div class="card"><table><tr><th>Same ' + R.length + ' swings</th><th>pts x units</th><th>&pound;</th></tr>' + row('You', EN.tot) + row('Always buy early, hold 20 min', bsum(0)) + row('Always buy mid-way, hold 20 min', bsum(1)) + row('Always buy late, hold 20 min', bsum(2)) + '</table></div>';
   h += '<div class="card log"><b>Round by round</b><br>' + R.map((r, i) => '<span class="pill ' + cls(r.pnl) + '">' + (i+1) + '</span>' + (r.traded ? EN_NAMES[r.entryK].toLowerCase() + (r.adds ? ' +' + r.adds + ' adds' + (r.lossAdds ? ' (' + r.lossAdds + ' below avg)' : '') : '') + ', ' : '') + r.how + ': <b class="' + cls(r.pnl) + '">' + money(r.pnl) + '</b>' + (r.spot ? '<br><span style="color:var(--dim)">&nbsp;&nbsp;' + (r.traded ? spotTxt(r.spot) : r.spot.label + ' ' + r.spot.time) + '</span>' : '')).join('<br>') + '</div>';
   h += '<div class="card log">The goal: a few <b>big wins</b> (2 x the 5-min range or more, built by adding) and losses no bigger than one 5-min range. Buying early is cheaper but fails more often; buying late is safer but leaves less room. Holding from the early buy breaks even on average in your data, so the edge has to come from how you manage the trade.</div>';
