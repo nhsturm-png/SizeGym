@@ -39,6 +39,15 @@
   setting), losses are NOT cut for you (normal rules: add-ration, stop, lockout). 5 tries, the opposite button only closes.
   To see the two halves of "cut losses, let winners run" apart. History mode 'qwin'; all sessions now also save worstTrade.
   A comparison card in History: normal Sprint / tight losses / quick profits side by side.
+  9 Dec 2026: SWING ENTRY LIVE (laptop, Chrome / Edge): reads today's LiveTicks file from LiveCollector twice a second,
+  finds a swing up off the 30-min low as it happens (the same rule as the drill, only past prices), beeps, and runs the
+  same EARLY / MID-WAY / LATE and HOLD / ADD / EXIT in real time with play money. NASDAQ or Dow. No BUY / ADD when the
+  price has not moved for 10 s. Trades are saved with the real date and time; history mode 'swing-live'.
+  9 Dec 2026 (later): LIVE ON THE PHONE over home Wi-Fi: opened from the PC's TradingGymServer (http://<PC>:8765/TradingGym.html)
+  the live drill fetches the LiveTicks file from that server instead of reading the folder.
+  9 Dec 2026 (later): ONE HISTORY FOR BOTH APPS. History has "Backup for the other app" (a .json file with all results,
+  Swing and Spread trades and the lockout) and "Merge a backup" (adds what is new, nothing twice; the stricter lockout wins).
+  The installed app and the Wi-Fi page keep separate storage (different addresses), so this is how they become one.
 -->
 <style>
 :root{
@@ -116,6 +125,8 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
       <span>Real moments 2024-26: you are long from a SET-UP and it goes against you. At each zone: ADD, HOLD or GET OUT. Rule: no adds past the 80-pt line (0.30 x avg range) - get out there. About 1 in 5 of these never come back first. 10 rounds.</span></button>
     <button class="mbtn money" onclick="startEntry()">Swing entry
       <span>A swing up starts. Buy EARLY, MID-WAY or LATE (or wait it out), then 20 market minutes of HOLD / ADD / EXIT every 2 minutes (max 4 units). Big picture on top, close-up below. Goal: few big wins, small losses. 8 rounds.</span></button>
+    <button class="mbtn money" onclick="startLiveSwing()">Swing entry LIVE
+      <span>The same drill on today's market as it happens, from LiveCollector's file. Play money. Laptop: Chrome or Edge, pick the LiveTicks folder once. Phone: start TradingGymServer on the PC and open the address it shows (home Wi-Fi).</span></button>
     <button class="mbtn money" onclick="startSpread()">Spread: NASDAQ vs Dow
       <span>Real moments 2024-26: both markets and their spread over the last hour, and the regime each is in now. Which one LONG, which one SHORT? Then 20 market minutes of HOLD / ADD / EXIT every 2 minutes (max 4 units). Both legs carry the same &pound; per 1%. 8 rounds. <i id="spInfo"></i></span></button>
     <div class="card row" style="justify-content:space-between;font-size:16px"><span><b>Start speed</b><br><span style="color:var(--dim);font-size:14px">Losing day, Sprint, One hour, Full day</span></span>
@@ -279,7 +290,10 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
     <div style="font-size:15px" id="enWhy"></div>
     <div class="lbl" style="margin-top:6px">Same swing, other ways (points x units, each held 20 min)</div>
     <div class="outc" id="enOut"></div>
-    <div class="row" style="margin:4px 0 8px"><button class="btn b-plain" onclick="enStop();show('sMenu')">Stop</button><button class="btn b-buy" id="enNextB" onclick="enNext()">NEXT</button></div>
+    <div class="row" style="margin:4px 0 8px"><button class="btn b-plain" onclick="enQuit()">Stop</button><button class="btn b-buy" id="enNextB" onclick="enNext()">NEXT</button></div>
+  </div>
+  <div id="enLiveBar" class="hide">
+    <div class="row" style="margin:8px 0"><button class="btn b-plain" onclick="enQuit()">Stop</button><button class="btn b-plain" id="lvIxB" onclick="lvSwitch()">NASDAQ</button></div>
   </div>
 </div>
 
@@ -329,6 +343,9 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
     <h2>My progress</h2>
     <div id="stBody"></div>
     <div class="row"><button class="mbtn" style="text-align:center" onclick="exportCsv()">Save as CSV</button><button class="mbtn" style="text-align:center" onclick="show('sMenu')">Back</button></div>
+    <div class="card" style="font-size:14px">The installed app and the Wi-Fi page (from the PC) keep their own history. To make them one: <b>Backup</b> in one, then <b>Merge</b> that file in the other. Nothing is counted twice; do it both ways to have the same history in both.</div>
+    <div class="row"><button class="mbtn" style="text-align:center" onclick="backupAll()">Backup for the other app</button><button class="mbtn" style="text-align:center" onclick="$('mergeFile').click()">Merge a backup</button></div>
+    <input type="file" id="mergeFile" accept=".json,application/json" style="display:none">
   </div>
 </div>
 
@@ -411,6 +428,35 @@ document.getElementById('sFile').addEventListener('change', e => {
   const f = e.target.files[0]; if (!f) return;
   const rd = new FileReader();
   rd.onload = () => { try { const o_ = JSON.parse(rd.result); if (o_.kind === 'spread'){ loadSpread(o_); alert('Loaded ' + SPD.n + ' spread pieces (for this visit).'); return; } loadData(o_); alert('Loaded ' + D.n + ' pieces.'); } catch(err){ alert('Not a TrainerChunks.json file'); } };
+  rd.readAsText(f);
+});
+// ---- one history for both apps: backup file + merge (nothing twice)
+function backupAll(){
+  const o = {kind: 'tradinggym-backup', v: 1, made: new Date().toISOString(), where: location.host || 'file',
+             history: HIST, swing: TRADES, spread: (typeof SPTRADES !== 'undefined' ? SPTRADES : []), lock: LOCK};
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o)], {type: 'application/json'}));
+  a.download = 'TradingGym_backup_' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.json'; document.body.appendChild(a); a.click(); a.remove();
+}
+function mergeList(mine, theirs){
+  const seen = new Set(mine.map(x => JSON.stringify(x))); let n = 0;
+  for (const x of theirs || []){ const k = JSON.stringify(x); if (!seen.has(k)){ seen.add(k); mine.push(x); n++; } }
+  mine.sort((a, b) => String(a.when || '').localeCompare(String(b.when || '')));
+  return n;
+}
+document.getElementById('mergeFile').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = '';
+  const rd = new FileReader();
+  rd.onload = () => {
+    let o; try { o = JSON.parse(rd.result); } catch (err){ alert('That is not a Trading Gym backup.'); return; }
+    if (!o || o.kind !== 'tradinggym-backup'){ alert('That is not a Trading Gym backup.'); return; }
+    const a = mergeList(HIST, o.history); saveHist();
+    const b = mergeList(TRADES, o.swing); saveTrades();
+    let c = 0; if (typeof SPTRADES !== 'undefined'){ c = mergeList(SPTRADES, o.spread); saveSpTrades(); }
+    if (o.lock && o.lock.day === LOCK.day){ LOCK.until = Math.max(LOCK.until || 0, o.lock.until || 0); lsSet('sizegym_lock', LOCK); }
+    else if (o.lock && (o.lock.until || 0) > Date.now()){ LOCK.until = Math.max(LOCK.until || 0, o.lock.until); lsSet('sizegym_lock', LOCK); }
+    alert('Merged from ' + (o.where || 'the other app') + ': ' + a + ' new results, ' + b + ' Swing trades, ' + c + ' Spread trades (already there: skipped).');
+    if (typeof showStats === 'function') showStats();
+  };
   rd.readAsText(f);
 });
 function clearHistory(){ if (confirm('Delete all saved results?')) { HIST = []; saveHist(); TRADES = []; saveTrades(); if (typeof SPTRADES !== 'undefined'){ SPTRADES = []; saveSpTrades(); } } }
@@ -1155,12 +1201,197 @@ function enFind(){
 function startEntry(){
   if (guardLock()) return;
   EN = {n: 0, rounds: [], tot: 0, locked: false, raf: 0, r: null};
-  show('sEN'); setTimeout(enNext, 30);
+  show('sEN'); document.querySelector('#sEN .pace').style.visibility = ''; $('enLiveBar').classList.add('hide'); setTimeout(enNext, 30);
 }
-function enStop(){ if (EN) cancelAnimationFrame(EN.raf); }
+// -----------------------------------------------------------------------------------------------------
+// SWING ENTRY LIVE: today's market from LiveCollector's LiveTicks_yyyy-mm-dd.csv (laptop, Chrome / Edge)
+// The path is built every half second from 09:30 New York, one price every 2 s (as the drill's paths), steps of 10 s.
+// -----------------------------------------------------------------------------------------------------
+const LV_STALE = 10, IXN = ['NASDAQ', 'Dow'];
+let LV = null;
+function idbOpen(){ return new Promise((res, rej) => { const q = indexedDB.open('tradinggym', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+async function idbGet(k){ try { const db = await idbOpen(); return await new Promise(res => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (e){ return null; } }
+async function idbSet(k, v){ try { const db = await idbOpen(); return await new Promise(res => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = () => res(true); tx.onerror = () => res(false); }); } catch (e){ return false; } }
+function nyNow(){
+  const s = new Date().toLocaleString('en-CA', {timeZone: 'America/New_York', hour12: false});
+  const m = s.match(/(\d{4})-(\d{2})-(\d{2}),?\s+(\d{1,2}):(\d{2}):(\d{2})/);
+  return {date: m[1] + '-' + m[2] + '-' + m[3], sec: (+m[4] % 24)*3600 + (+m[5])*60 + (+m[6])};
+}
+async function lvServer(){
+  if (!/^https?:$/.test(location.protocol) || /github\.io$/.test(location.hostname)) return false;
+  try { const r = await fetch('/live/ping', {cache: 'no-store'}); return r.ok && (await r.text()) === 'ok'; } catch (e){ return false; }
+}
+async function startLiveSwing(){
+  if (guardLock()) return;
+  const srv = await lvServer();
+  if (srv){
+    LV = {srv: true, dir: null, ix: lsGet('tg_live_ix', 0), fh: null, name: '', pos: 0, rest: '', secs: [[], []], px: [[], []], lastChg: Date.now(), path: null, cool: 0, busy: false, timer: 0};
+    EN = {n: 0, rounds: [], tot: 0, locked: false, raf: 0, r: null, live: true};
+    show('sEN'); document.querySelector('#sEN .pace').style.visibility = 'hidden'; lvNext(true);
+    LV.timer = setInterval(lvPoll, 500); lvPoll(); return;
+  }
+  if (!window.showDirectoryPicker){ alert('Live needs either Chrome or Edge on the laptop, or on the phone: start TradingGymServer on the PC and open the address it shows (same Wi-Fi).'); return; }
+  let dir = await idbGet('liveDir');
+  try { if (dir && (await dir.queryPermission({mode: 'read'})) !== 'granted' && (await dir.requestPermission({mode: 'read'})) !== 'granted') dir = null; } catch (e){ dir = null; }
+  if (!dir){
+    alert('Pick the folder where LiveCollector writes LiveTicks_yyyy-mm-dd.csv (remembered for next time).');
+    try { dir = await window.showDirectoryPicker({id: 'liveticks', mode: 'read', startIn: 'desktop'}); await idbSet('liveDir', dir); } catch (e){ return; }
+  }
+  LV = {dir, ix: lsGet('tg_live_ix', 0), fh: null, name: '', pos: 0, rest: '', secs: [[], []], px: [[], []], lastChg: Date.now(), path: null, cool: 0, busy: false, timer: 0};
+  EN = {n: 0, rounds: [], tot: 0, locked: false, raf: 0, r: null, live: true};
+  show('sEN'); document.querySelector('#sEN .pace').style.visibility = 'hidden'; lvNext(true);
+  LV.timer = setInterval(lvPoll, 500); lvPoll();
+}
+function lvNext(first){
+  if (!LV) return;
+  if (EN.locked){ enEnd(); return; }
+  if (!first) EN.n++;
+  EN.r = {path: LV.path, q: null, cur: 0, phase: 'watch', lvl: 3, lots: [], L: null, lv: [], at: [null, null, null], bench: [null, null, null]};
+  enPanels(null); lvBar();
+  $('enN').textContent = 'LIVE ' + (EN.rounds.length ? EN.rounds.length : '');
+  $('enAsk').textContent = 'LIVE ' + IXN[LV.ix] + ': watching for a swing up off the 30-min low ...'; $('enSub').textContent = '';
+  enDraw();
+}
+function lvBar(){ const r = EN.r, on = EN.live && r && (r.phase === 'watch' || r.phase === 'waitlvl'); $('enLiveBar').classList.toggle('hide', !on); $('lvIxB').textContent = IXN[LV ? LV.ix : 0] + ' (switch)'; }
+function lvSwitch(){ if (!LV || !EN.r || EN.r.phase !== 'watch') return; LV.ix = 1 - LV.ix; lsSet('tg_live_ix', LV.ix); LV.cool = 0; lvBuild(); lvNext(true); }
+function lvStale(){ return !LV || (Date.now() - LV.lastChg)/1000 > LV_STALE; }
+function lvBeep(){ try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.25); } catch (e){} }
+async function lvPoll(){
+  if (!LV || !EN || !EN.live || LV.busy) return;
+  LV.busy = true;
+  try {
+    const ny = nyNow(), name = 'LiveTicks_' + ny.date + '.csv';
+    if (LV.name !== name){ LV.name = name; LV.fh = null; LV.pos = 0; LV.rest = ''; LV.secs = [[], []]; LV.px = [[], []]; LV.path = null; }
+    let chunk = null;
+    if (LV.srv){
+      let res;
+      try { res = await fetch('/live?date=' + ny.date + '&pos=' + LV.pos, {cache: 'no-store'}); }
+      catch (e){ $('enSub').textContent = 'The PC does not answer (is TradingGymServer running, same Wi-Fi?)'; return; }
+      if (res.status === 404){ $('enSub').textContent = 'Waiting for ' + name + ' on the PC (is LiveCollector running?)'; return; }
+      if (!res.ok){ $('enSub').textContent = 'PC: ' + res.status; return; }
+      const tot = +res.headers.get('X-Total');
+      if (tot < LV.pos){ LV.pos = 0; LV.rest = ''; LV.secs = [[], []]; LV.px = [[], []]; return; }      // a new file: start again
+      const body = await res.text(); if (body.length){ chunk = body; LV.pos = +res.headers.get('X-Size'); }
+    } else {
+      if (!LV.fh){
+        try { LV.fh = await LV.dir.getFileHandle(name); }
+        catch (e){ $('enSub').textContent = 'Waiting for ' + name + ' in the folder you picked (is LiveCollector running?)'; return; }
+      }
+      const f = await LV.fh.getFile();
+      if (f.size < LV.pos){ LV.pos = 0; LV.rest = ''; LV.secs = [[], []]; LV.px = [[], []]; }
+      if (f.size > LV.pos){ chunk = await f.slice(LV.pos, f.size).text(); LV.pos = f.size; }
+    }
+    if (chunk !== null){
+      const txt = LV.rest + chunk;
+      const nl = txt.lastIndexOf('\n'); LV.rest = nl < 0 ? txt : txt.slice(nl + 1);
+      if (nl >= 0) for (const ln of txt.slice(0, nl).split('\n')){
+        const c = ln.split(','); if (c.length < 3) continue;
+        const v = [+c[0], +c[1]], x = +c[2]; if (!(v[0] > 0 && v[1] > 0) || !isFinite(x)) continue;
+        const sec = Math.round((x % 1)*86400);
+        for (let i = 0; i < 2; i++){
+          const S2 = LV.secs[i], P2 = LV.px[i];
+          if (S2.length && sec < S2[S2.length - 1]) continue;
+          if (P2.length && P2[P2.length - 1] === v[i]) continue;
+          S2.push(sec); P2.push(v[i]); if (i === LV.ix) LV.lastChg = Date.now();
+        }
+      }
+    }
+    if (lvBuild(ny)) lvStep();
+  } catch (e){ $('enSub').textContent = 'Live: ' + e.message; }
+  finally { if (LV) LV.busy = false; }
+}
+function lvBuild(ny){
+  ny = ny || nyNow();
+  const S2 = LV.secs[LV.ix], P2 = LV.px[LV.ix];
+  if (!P2.length){ $('enSub').textContent = 'No ' + IXN[LV.ix] + ' prices in today\'s file yet.'; return false; }
+  const tEnd = Math.min(Math.max(S2[S2.length - 1], ny.sec), 57600), n = Math.floor((tEnd - 34200)/2) + 1;
+  if (n < 2){ $('enSub').textContent = 'The market opens at 09:30 New York (14:30 UK).'; return false; }
+  const t = new Float64Array(n), p = new Float64Array(n); let k = 0;
+  for (let j = 0; j < n; j++){ const tt = 34200 + 2*j; while (k + 1 < S2.length && S2[k + 1] <= tt) k++; t[j] = 2*j; p[j] = S2[k] <= tt ? P2[k] : P2[0]; }
+  LV.path = {t, p, n, pieces: null};
+  return true;
+}
+function lvLow(q, s){ let L = Infinity; for (let k = Math.max(0, s - 180); k < s; k++) if (q[k] < L) L = q[k]; return isFinite(L) ? L : q[s]; }
+function lvDetect(q, s){
+  // the drill's rule, on prices up to now only: 30 min after a low, price is one 5-min range above it (and was not a step ago)
+  if (s < 180 || s < LV.cool) return null;
+  let L = Infinity, Ls = 0; for (let k = s - 180; k < s; k++) if (q[k] < L){ L = q[k]; Ls = k; }
+  const b1 = Math.floor(s/30), b0 = Math.max(0, b1 - 18); let a = 0, nb = 0;
+  for (let b = b0; b < b1; b++){ let lo = Infinity, hi = -Infinity; for (let k = b*30; k <= Math.min(s, b*30 + 30); k++){ if (q[k] < lo) lo = q[k]; if (q[k] > hi) hi = q[k]; } a += hi - lo; nb++; }
+  a /= Math.max(1, nb);
+  if (a < 3 || q[s] - L < a || q[s - 1] - L >= a || q[s - 180] - L < a) return null;
+  return {L, Ls, a, lv: [L + a, L + 2*a, L + 3*a], at: [s, null, null], wEnd: [s, null, null], bench: [null, null, null], lots: [], entryK: null, entryS: null, endS: null,
+          adds: 0, lossAdds: 0, pnl: 0, traded: false, done: false, waitFrom: s, lvl: 0};
+}
+function lvSpot(){
+  const ny = nyNow(), P = LV.path; let lo = Infinity, hi = -Infinity; for (let j = 0; j < P.n; j++){ if (P.p[j] < lo) lo = P.p[j]; if (P.p[j] > hi) hi = P.p[j]; }
+  const x = P.p[P.n - 1], d = new Date(ny.date + 'T12:00:00');
+  return {date: ny.date, label: WDAY[d.getDay()] + ' ' + d.getDate() + ' ' + MONS[d.getMonth()] + ' ' + d.getFullYear(),
+          time: Math.floor(ny.sec/3600) + ':' + String(Math.floor(ny.sec/60) % 60).padStart(2, '0'), soFar: hi > lo ? Math.round((x - lo)/(hi - lo)*100) : 50, day: null, piece: 'live ' + IXN[LV.ix]};
+}
+function lvStep(){
+  const P = LV.path, ns = Math.floor((P.n - 1)/SUB) + 1, q = new Float64Array(ns);
+  for (let k = 0; k < ns; k++) q[k] = P.p[k*SUB];
+  const s = ns - 1, r = EN.r; if (!r) return;
+  r.path = P; r.q = q; r.n = ns; r.cur = s;
+  const stale = lvStale(), sw = stale ? 'PRICES STOPPED ' + Math.round((Date.now() - LV.lastChg)/1000) + ' s - no BUY / ADD.  ' : '';
+  if (r.phase === 'watch'){
+    const st = lvDetect(q, s);
+    if (st && !stale){ Object.assign(r, st); r.phase = 'entry'; lvBeep(); lvBar(); enAskEntry(); }
+    else { r.L = lvLow(q, s); $('enAsk').textContent = 'LIVE ' + IXN[LV.ix] + ': watching for a swing up off the 30-min low ...';
+           $('enSub').textContent = sw + (s < 180 ? 'Needs 30 minutes of today (from 10:00 New York).' : 'Now ' + Math.round(q[s] - r.L) + ' pts above the 30-min low.'); }
+  } else if (r.phase === 'entry'){
+    if (q[s] < r.L){ enFinish('No trade: the swing broke its low while you looked', false); }
+    else if (s - r.waitFrom > EN_WAIT){ enFinish('No trade: no answer for 30 min', false); }
+    else { enAskEntry(); if (sw) $('enSub').textContent = sw + $('enSub').textContent; }
+  } else if (r.phase === 'waitlvl'){
+    const k = r.lvl;
+    if (q[s] < r.L) enFinish('No trade: the swing broke its low before ' + EN_NAMES[k].toLowerCase(), false);
+    else if (q[s] >= r.lv[k]){ r.at[k] = s; r.waitFrom = s; r.phase = 'entry'; lvBeep(); lvBar(); enAskEntry(); }
+    else if (s - r.waitFrom > EN_WAIT) enFinish('No trade: the swing stalled for 30 min before ' + EN_NAMES[k].toLowerCase(), false);
+    else $('enSub').textContent = sw + 'Now +' + Math.round(q[s] - r.L) + ', ' + EN_NAMES[k].toLowerCase() + ' at +' + Math.round(r.lv[k] - r.L) + '.';
+  } else if (r.phase === 'manage'){
+    if (s >= r.endS) enFinish('20 minutes up, closed at market', true);
+    else { enAskManage(); if (sw) $('enSub').textContent = sw + $('enSub').textContent; }
+  } else if (r.phase === 'reveal') lvOut();
+  enDraw();
+}
+function lvOut(){
+  const r = EN.r; if (!r || !r.q) return;
+  for (let k = 0; k < 3; k++) if (r.at[k] !== null && r.bench[k] === null && r.at[k] + EN_HOLD < r.n) r.bench[k] = r.q[r.at[k] + EN_HOLD] - r.q[r.at[k]] - S.spread;
+  const box = (name, k) => { const st = r.at[k], x = r.bench[k];
+    return '<div>' + name + (st === null ? '<b class="wh">-</b><span style="font-size:12px;color:var(--dim)">never came</span>' : x === null ? '<b class="wh">...</b><span style="font-size:12px;color:var(--dim)">in ' + Math.max(1, Math.ceil((st + EN_HOLD - r.cur)/6)) + ' min</span>' : '<b class="' + cls(x) + '">' + money(x) + '</b>') + '</div>'; };
+  $('enOut').innerHTML = '<div class="mine">You<b class="' + cls(r.pnl) + '">' + money(r.pnl) + '</b></div>' + box('Early', 0) + box('Mid-way', 1) + box('Late', 2);
+}
+function lvAct(a){
+  const r = EN.r; if (!r || !LV || !LV.path) return;
+  const stale = lvStale();
+  if (r.phase === 'entry'){
+    if (a === 'BUY'){
+      if (stale){ $('enSub').textContent = 'PRICES STOPPED - no BUY until they move again.'; return; }
+      r.lots = [r.q[r.cur] + S.spread/2]; r.entryK = r.lvl; r.entryS = r.cur; r.endS = r.cur + EN_HOLD; r.traded = true; r.spot = lvSpot();
+      r.phase = 'manage'; lvBar(); enAskManage(); return;
+    }
+    if (a === 'WAIT'){
+      if (r.lvl >= 2){ enFinish('No trade: you passed on all three', false); return; }
+      r.lvl++; r.phase = 'waitlvl'; r.waitFrom = r.cur; enPanels(null); lvBar();
+      $('enAsk').textContent = 'Waiting for ' + EN_NAMES[r.lvl].toLowerCase() + ' (+' + Math.round(r.lv[r.lvl] - r.L) + ') ...'; return;
+    }
+  }
+  if (r.phase === 'manage'){
+    if (a === 'EXIT'){ enFinish('You exited after ' + Math.round((r.cur - r.entryS)/6) + ' min', true); return; }
+    if (a === 'ADD'){
+      if (stale){ $('enSub').textContent = 'PRICES STOPPED - no ADD until they move again.'; return; }
+      if (r.lots.length >= EN_MAXU) return; if (enOpen(r) <= 0) r.lossAdds++; r.lots.push(r.q[r.cur] + S.spread/2); r.adds++; enAskManage();
+    }
+  }
+}
+function enStop(){ if (EN) cancelAnimationFrame(EN.raf); if (LV){ clearInterval(LV.timer); LV = null; } }
+function enQuit(){ if (EN && EN.live && EN.rounds.length) enEnd(); else { enStop(); show('sMenu'); } }
 function enPanels(which){ ['enEntry','enManage','enReveal'].forEach(id => $(id).classList.toggle('hide', id !== which)); }
 function enOpen(r){ const v = r.q[r.cur]; return r.lots.reduce((s, e) => s + (v - S.spread/2 - e), 0); }
 function enNext(){
+  if (EN && EN.live){ lvNext(); return; }
   if (!EN) return; cancelAnimationFrame(EN.raf);
   if (EN.n >= NEN || EN.locked){ enEnd(); return; }
   const r = enFind(); if (!r){ alert('No swing found in this data - try again.'); show('sMenu'); return; }
@@ -1204,6 +1435,7 @@ function enPlayManage(){
   enPlayTo(target, 10, () => { if (r.cur >= r.endS) enFinish('20 minutes up, closed at market', true); else enAskManage(); });
 }
 function enAct(a){
+  if (EN && EN.live){ lvAct(a); return; }
   if (!EN || !EN.r || EN.r.done) return; const r = EN.r;
   if (r.phase === 'entry' && !$('enEntry').classList.contains('hide')){
     if (a === 'BUY'){
@@ -1256,6 +1488,7 @@ function enFinish(how, traded){
   $('enNextB').textContent = EN.n >= NEN || EN.locked ? 'RESULT' : 'NEXT';
   $('enTot').textContent = money(EN.tot); $('enTot').className = 'big ' + cls(EN.tot);
   enPanels('enReveal');
+  if (EN.live){ LV && (LV.cool = r.cur + 30); $('enNextB').textContent = EN.locked ? 'RESULT' : 'WATCH FOR THE NEXT'; lvOut(); enDraw(); return; }
   let to = r.cur; r.at.forEach(st => { if (st !== null) to = Math.max(to, Math.min(r.n - 1, st + EN_HOLD)); });
   if (to > r.cur) enPlayTo(to, 40, null); else enDraw();
 }
@@ -1266,6 +1499,7 @@ function enMarks(macro){
   return m;
 }
 function enDraw(){
+  if (!EN.r || !EN.r.path) return;
   const r = EN.r, j = Math.min(r.path.n - 1, r.cur*SUB), tNow = r.path.t[j];
   drawChart($('cvMac'), r.path, j, Math.max(60, Math.ceil(tNow/60) + 5), enMarks(true), 300, 'BIG PICTURE  5-min');
   drawChart($('cvMic'), r.path, j, 30, enMarks(false), 60, 'CLOSE-UP  1-min, 30 min');
@@ -1279,7 +1513,7 @@ function enEnd(){
   const mean = (a, f) => a.length ? a.reduce((s, x) => s + f(x), 0)/a.length : 0, sum = (a, f) => a.reduce((s, x) => s + f(x), 0);
   const big = T.filter(r => r.pnl >= 2*r.a).length, bigL = T.filter(r => r.pnl < -r.a).length;
   const by = k => T.filter(r => r.entryK === k).length;
-  const rec = {when: new Date().toISOString().slice(0,16).replace('T',' '), type: 'entry', mode: 'swing', pnl: Math.round(EN.tot), trades: T.length, wins: W.length, losses: Lo.length,
+  const rec = {when: new Date().toISOString().slice(0,16).replace('T',' '), type: 'entry', mode: EN.live ? 'swing-live' : 'swing', pnl: Math.round(EN.tot), trades: T.length, wins: W.length, losses: Lo.length,
                avgWin: Math.round(mean(W, r => r.pnl)), avgLoss: Math.round(mean(Lo, r => r.pnl)), bigWins: big, early: by(0), midway: by(1), late: by(2), skips: R.length - T.length, lossAdds: sum(T, r => r.lossAdds), speedIn: spdIn(EN)};
   const LA = T.filter(r => r.lossAdds > 0);
   if (R.length){ HIST.push(rec); saveHist(); }
