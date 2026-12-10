@@ -60,6 +60,9 @@
   9 Dec 2026 (later): ONE HISTORY FOR BOTH APPS. History has "Backup for the other app" (a .json file with all results,
   Swing and Spread trades and the lockout) and "Merge a backup" (adds what is new, nothing twice; the stricter lockout wins).
   The installed app and the Wi-Fi page keep separate storage (different addresses), so this is how they become one.
+  10 Dec 2026: SWING ENTRY FIX (replay). The first question now comes the first step price reaches EARLY off the 30-min low
+  (as LIVE already did). Before, the search could start with price already above EARLY and asked 'EARLY' at MID-WAY or LATE prices.
+  If one 10-s step jumps past MID-WAY or LATE, the question carries that level's name.
 -->
 <style>
 :root{
@@ -1200,7 +1203,7 @@ function enFind(){
     for (let s = Math.round(rnd(80, 100))*6; s < n - 400; s++){
       let L = Infinity, Ls = 0; for (let k = s - 180; k < s; k++) if (q[k] < L){ L = q[k]; Ls = k; }
       const b1 = Math.floor(s/30), b0 = Math.max(0, b1 - 18); let a = 0; for (let b = b0; b < b1; b++) a += r5[b]; a /= Math.max(1, b1 - b0);
-      if (a < 3 || q[s] - L < a || q[s-180] - L < a) continue;
+      if (a < 3 || q[s] - L < a || q[s-1] - L >= a || q[s-180] - L < a) continue;      // 10 Dec: only the FIRST step price reaches EARLY (as LIVE)
       const lv = [L + a, L + 2*a, L + 3*a], at = [s, null, null], wEnd = [s, null, null];
       for (let k = 1; k < 3; k++){
         if (at[k-1] === null) break;
@@ -1209,7 +1212,8 @@ function enFind(){
         wEnd[k] = Math.min(j, n - 1);
       }
       const bench = at.map(st => st === null ? null : q[Math.min(n - 1, st + EN_HOLD)] - q[st] - S.spread);
-      return {path, q, n, L, Ls, a, lv, at, wEnd, bench, cur: Math.max(0, s - 60), phase: 'lead', lvl: 0, lots: [], entryK: null, entryS: null, endS: null, adds: 0, lossAdds: 0, lossAddPnl: 0, pnl: 0, traded: false, done: false};
+      const lvl0 = at[2] === s ? 2 : at[1] === s ? 1 : 0;      // a jump past MID-WAY / LATE in one step is asked under its real name
+      return {path, q, n, L, Ls, a, lv, at, wEnd, bench, cur: Math.max(0, s - 60), phase: 'lead', lvl: lvl0, lots: [], entryK: null, entryS: null, endS: null, adds: 0, lossAdds: 0, lossAddPnl: 0, pnl: 0, traded: false, done: false};
     }
   }
   return null;
