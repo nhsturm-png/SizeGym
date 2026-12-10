@@ -63,6 +63,9 @@
   10 Dec 2026: SWING ENTRY FIX (replay). The first question now comes the first step price reaches EARLY off the 30-min low
   (as LIVE already did). Before, the search could start with price already above EARLY and asked 'EARLY' at MID-WAY or LATE prices.
   If one 10-s step jumps past MID-WAY or LATE, the question carries that level's name.
+  10 Dec 2026: THE DROP INTO THE LOW is now the highest price of the 30 minutes before the low (was: the one price exactly 30 minutes
+  ago, which flipped yes / no minute by minute and missed about 40% of the swings at random). Replay and LIVE; the same in the
+  replayer's GYM SWINGS, SwingLab and CommonLab.
 -->
 <style>
 :root{
@@ -1203,7 +1206,9 @@ function enFind(){
     for (let s = Math.round(rnd(80, 100))*6; s < n - 400; s++){
       let L = Infinity, Ls = 0; for (let k = s - 180; k < s; k++) if (q[k] < L){ L = q[k]; Ls = k; }
       const b1 = Math.floor(s/30), b0 = Math.max(0, b1 - 18); let a = 0; for (let b = b0; b < b1; b++) a += r5[b]; a /= Math.max(1, b1 - b0);
-      if (a < 3 || q[s] - L < a || q[s-1] - L >= a || q[s-180] - L < a) continue;      // 10 Dec: only the FIRST step price reaches EARLY (as LIVE)
+      if (a < 3 || q[s] - L < a || q[s-1] - L >= a) continue;      // 10 Dec: only the FIRST step price reaches EARLY (as LIVE)
+      let Hd = -Infinity; for (let k = Math.max(0, Ls - 180); k <= Ls; k++) if (q[k] > Hd) Hd = q[k];
+      if (Hd - L < a) continue;                                       // 10 Dec: the drop = the highest price of the 30 min before the low
       const lv = [L + a, L + 2*a, L + 3*a], at = [s, null, null], wEnd = [s, null, null];
       for (let k = 1; k < 3; k++){
         if (at[k-1] === null) break;
@@ -1373,7 +1378,9 @@ function lvDetect(q, s, any){
   const b1 = Math.floor(s/30), b0 = Math.max(0, b1 - 18); let a = 0, nb = 0;
   for (let b = b0; b < b1; b++){ let lo = Infinity, hi = -Infinity; for (let k = b*30; k <= Math.min(s, b*30 + 30); k++){ if (q[k] < lo) lo = q[k]; if (q[k] > hi) hi = q[k]; } a += hi - lo; nb++; }
   a /= Math.max(1, nb);
-  if (a < 3 || q[s] - L < a || q[s - 1] - L >= a || q[s - 180] - L < a) return null;
+  if (a < 3 || q[s] - L < a || q[s - 1] - L >= a) return null;
+  let Hd = -Infinity; for (let k = Math.max(0, Ls - 180); k <= Ls; k++) if (q[k] > Hd) Hd = q[k];
+  if (Hd - L < a) return null;                                    // 10 Dec: the drop = the highest price of the 30 min before the low
   return {L, Ls, a, lv: [L + a, L + 2*a, L + 3*a], at: [s, null, null], wEnd: [s, null, null], bench: [null, null, null], lots: [], entryK: null, entryS: null, endS: null,
           adds: 0, lossAdds: 0, pnl: 0, traded: false, done: false, waitFrom: s, lvl: 0};
 }
