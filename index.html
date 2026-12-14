@@ -26,6 +26,8 @@
   Swing entry:         3 BUY   5 WAIT   (entry)   2 EXIT   5 HOLD   8 ADD   (in the trade)   0 or Enter = next
   3 Dec 2026 (later): pieces now carry their real day, time and day range (hidden until a Swing entry round is over);
   every Swing trade is logged (My progress: by place in the day range, by year; Save Swing trades as CSV).
+  14 Dec 2026: DAY LOW BREAKS LIVE button: daylow.html#live (today's LiveTicks, like Swing entry LIVE; phone via TradingGymServer).
+  14 Dec 2026: DAY LOW BREAKS in My progress (both the phone page and the laptop gym, one card), in Backup / Merge too.
   14 Dec 2026: DAY LOW BREAKS button: opens daylow.html (phone, web folder / PC Wi-Fi page) or DayLowGym.html (laptop file).
   14 Dec 2026: LOCKOUT PER EXERCISE. The exercise where the 300 was lost stays locked 1 hour (setting); every other money
   exercise only 15 minutes (setting 'other exercises'). The three Sprints count as one exercise, Swing entry and Swing entry LIVE
@@ -93,6 +95,7 @@ h2{font-size:20px;margin:14px 0 8px}
 .scroll{overflow-y:auto;flex:1;padding-bottom:16px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:8px 0}
 .card b{color:var(--white)}
+.card b.up{color:var(--blue)} .card b.dn{color:var(--orange)}
 .mbtn{display:block;width:100%;text-align:left;background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:14px;margin:8px 0;font-size:18px;font-weight:700;cursor:pointer}
 .mbtn span{display:block;font-size:14px;font-weight:400;color:var(--dim);margin-top:4px}
 .mbtn:active{background:var(--panel2)}
@@ -161,6 +164,8 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
       <span>Real moments 2024-26: both markets and their spread over the last hour, and the regime each is in now. Which one LONG, which one SHORT? Then 20 market minutes of HOLD / ADD / EXIT every 2 minutes (max 4 units). Both legs carry the same &pound; per 1%. 8 rounds. <i id="spInfo"></i></span></button>
     <button class="mbtn money" onclick="openDayLow()">Day low breaks
       <span>A real day stops just before NASDAQ (or the Dow) breaks its day low line (your PRT script). Trade it long: BUY on an up bar or above your average, stop 1 a below your first buy, SELL 1 to scale out. Plays out until 20 min after EARLY; clusters play out as the day did. Its own page and history.</span></button>
+    <button class="mbtn money" onclick="openDayLowLive()">Day low breaks LIVE
+      <span>The same exercise on today's prices (LiveCollector), like Swing entry LIVE: it watches your day low line and buzzes when it breaks. Phone: through TradingGymServer on the PC (home Wi-Fi). Laptop: pick the LiveTicks folder once.</span></button>
     <div class="card row" style="justify-content:space-between;font-size:16px"><span><b>Start speed</b><br><span style="color:var(--dim);font-size:14px">Losing day, Sprint, One hour, Full day</span></span>
       <span class="row"><button class="spbtn" onclick="menuSpeed(-1)" aria-label="Slower">&minus;</button><b id="mSpeed" style="min-width:52px;text-align:center;font-size:20px"></b><button class="spbtn" onclick="menuSpeed(1)" aria-label="Faster">+</button></span></div>
     <button class="mbtn money" onclick="startSession('losing')">Losing day
@@ -473,7 +478,7 @@ document.getElementById('sFile').addEventListener('change', e => {
 // ---- one history for both apps: backup file + merge (nothing twice)
 function backupAll(){
   const o = {kind: 'tradinggym-backup', v: 1, made: new Date().toISOString(), where: location.host || 'file',
-             history: HIST, swing: TRADES, random: RTRADES, spread: (typeof SPTRADES !== 'undefined' ? SPTRADES : []), lock: LOCK};
+             history: HIST, swing: TRADES, random: RTRADES, spread: (typeof SPTRADES !== 'undefined' ? SPTRADES : []), lock: LOCK, daylow: lsGet('daylowphone-history', [])};
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o)], {type: 'application/json'}));
   a.download = 'TradingGym_backup_' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.json'; document.body.appendChild(a); a.click(); a.remove();
 }
@@ -496,7 +501,8 @@ document.getElementById('mergeFile').addEventListener('change', e => {
       LOCK.until = Math.max(LOCK.until || 0, o.lock.until || 0);
       if ((o.lock.exUntil || 0) > (LOCK.exUntil || 0)){ LOCK.ex = o.lock.ex; LOCK.exUntil = o.lock.exUntil; }
       lsSet('sizegym_lock', LOCK); }
-    alert('Merged from ' + (o.where || 'the other app') + ': ' + a + ' new results, ' + b + ' Swing trades, ' + rr + ' Random entry rounds, ' + c + ' Spread trades (already there: skipped).');
+    const dlm = lsGet('daylowphone-history', []), dn = mergeList(dlm, o.daylow || []); lsSet('daylowphone-history', dlm);      // 14 Dec 2026: Day low breaks
+    alert('Merged from ' + (o.where || 'the other app') + ': ' + a + ' new results, ' + b + ' Swing trades, ' + rr + ' Random entry rounds, ' + c + ' Spread trades, ' + dn + ' Day low breaks (already there: skipped).');
     if (typeof showStats === 'function') showStats();
   };
   rd.readAsText(f);
@@ -513,7 +519,7 @@ let LOCK = lsGet('sizegym_lock', {day: '', net: 0, best: 0, until: 0});
 const EX_NAMES = {sprint: 'Sprint', cb: 'Come back or not', swing: 'Swing entry', random: 'Random entry', spread: 'Spread', losing: 'Losing day', hour: 'One hour', day: 'Full day'};
 let CUR_EX = '';
 function exOf(oc){                              // a menu button's onclick -> its exercise (the three Sprints are one, Swing entry + LIVE are one)
-  if (/openDayLow/.test(oc || '')) return 'daylow';
+  if (/openDayLow/.test(oc || '')) return 'daylow';      // also openDayLowLive
   const m = /start(\w+)\((?:'(\w+)')?/.exec(oc || ''); if (!m) return '';
   if (m[1] === 'Session') return m[2] === 'tight' || m[2] === 'qwin' ? 'sprint' : m[2];
   return {CB: 'cb', Entry: 'swing', LiveSwing: 'swing', Random: 'random', Spread: 'spread'}[m[1]] || '';
@@ -1061,7 +1067,7 @@ function showStats(){
     + cmpRow('Normal Sprint', last(ns, 20)) + cmpRow('Tight losses', last(tg, 20)) + cmpRow('Quick profits', last(qw, 20)) + '</table>'
     + '<div style="color:var(--dim);font-size:13px;margin-top:4px">Worst trade is saved from 9 Dec on. Watch the win % against the size of the average win and loss: that is where the two halves pull apart.</div></div>';
   const perLoss = a => { const n = a.reduce((s, x) => s + x.losses, 0); return n ? money(a.reduce((s, x) => s + x.losses*x.avgLoss, 0)/n) : '-'; };
-  h += '</div>' + rdStatsCard() + spStatsCard() + cmpCard + '<div class="card"><b>Sprint: tight losses</b><br>' + (tg.length ? tg.length + ' runs, ' + money(avg(tg, x => x.pnl)) + ' per run. Runs with a win of 5 x the cut or more: <b class="up">' + tg.filter(x => x.bestTrade >= 5*x.cut).length + '</b>.' : 'No runs yet.')
+  h += '</div>' + rdStatsCard() + spStatsCard() + dlStatsCard() + cmpCard + '<div class="card"><b>Sprint: tight losses</b><br>' + (tg.length ? tg.length + ' runs, ' + money(avg(tg, x => x.pnl)) + ' per run. Runs with a win of 5 x the cut or more: <b class="up">' + tg.filter(x => x.bestTrade >= 5*x.cut).length + '</b>.' : 'No runs yet.')
     + '<br>Does it carry over? Average losing trade: tight <b>' + perLoss(tg) + '</b>, normal Sprint since 8 Dec (last 20) <b>' + perLoss(last(ns, 20)) + '</b>, where nobody cuts for you.</div><div class="card"><b>Sessions</b><br>';
   if (se.length){
     const stops = se.filter(x => x.end === 'stop').length;
@@ -1844,6 +1850,7 @@ function spLotPnl(r, lot, s){
 }
 function spOpen(r, s){ s = s === undefined ? r.cur : s; return r.lots.reduce((x, l) => x + spLotPnl(r, l, s), 0); }
 function spA(r){ return r.a/100*r.N[SP_ASK]*S.min; }         // one usual 5-min spread move, in £ per unit
+function openDayLowLive(){ if (guardLock('daylow')) return; location.href = 'daylow.html#live'; }   // 14 Dec 2026: Day low breaks LIVE (the phone page; on the laptop too)
 function openDayLow(){ if (guardLock('daylow')) return; location.href = location.protocol === 'file:' ? 'DayLowGym.html' : 'daylow.html'; }   // 14 Dec 2026: its own page (laptop: the full gym)
 function startSpread(){
   if (guardLock('spread')) return;
@@ -2049,6 +2056,36 @@ function exportSpTrades(){
   const csv = cols.join(',') + '\n' + SPTRADES.map(t => cols.map(c => t[c] === undefined || t[c] === null ? '' : t[c]).join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'}));
   a.download = 'TradingGym_spread_trades_' + new Date().toISOString().slice(0,10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+}
+// 14 Dec 2026: DAY LOW BREAKS in My progress - the phone page (daylow.html: 'daylowphone-history') and, on the laptop, the full
+// Day Low Gym (DayLowGym.html: 'daylowgym-history'). Same browser storage as this page, so nothing to merge by hand.
+function dlHist(){ return lsGet('daylowphone-history', []).concat(lsGet('daylowgym-history', []).map(r => Object.assign({app: 'laptop'}, r))); }
+function dlStatsCard(){
+  const H = dlHist(); let h = '<div class="card"><b>Day low breaks</b><br>';
+  if (!H.length) return h + 'No breaks yet.</div>';
+  const T = H.filter(r => r.traded), sum = a => a.reduce((s, r) => s + (+r.res || 0), 0), W = T.filter(r => r.res > 0), Lo = T.filter(r => r.res <= 0);
+  const real = H.filter(r => r.real === 'real').length, l20 = T.slice(-20);
+  h += H.length + ' breaks seen (' + Math.round(100*real/H.length) + '% real), ' + T.length + ' traded. Total <b class="' + cls(sum(T)) + '">' + money(sum(T)) + ' &pound;</b>'
+     + (T.length ? ', ' + money(sum(T)/T.length) + ' per break traded' : '') + '. Last 20 traded: <b class="' + cls(sum(l20)) + '">' + money(sum(l20)) + ' &pound;</b>, wins ' + l20.filter(r => r.res > 0).length + '/' + l20.length
+     + ', average win <b class="up">' + money(W.length ? sum(W)/W.length : 0) + '</b> vs loss <b class="dn">' + money(Lo.length ? sum(Lo)/Lo.length : 0) + '</b>, stopped ' + T.filter(r => r.stopped).length
+     + ', re-entries ' + T.reduce((s, r) => s + Math.max(0, (r.trades || 1) - 1), 0) + '.';
+  const mx = Math.max(1, ...T.slice(-40).map(r => Math.abs(r.res)));
+  h += '<div style="display:flex;gap:2px;height:70px;margin-top:8px">' + T.slice(-40).map(r => { const hh = Math.max(2, Math.round(34*Math.abs(r.res)/mx));
+    return '<div title="' + r.date + ' ' + r.brk + ': ' + money(r.res) + '" style="flex:1;display:flex;flex-direction:column;max-width:24px"><div style="height:35px;display:flex;align-items:flex-end;border-bottom:1px solid var(--line)">'
+      + (r.res > 0 ? '<div style="width:100%;height:' + hh + 'px;background:var(--blue)"></div>' : '') + '</div><div style="height:35px">' + (r.res <= 0 ? '<div style="width:100%;height:' + hh + 'px;background:var(--orange)"></div>' : '') + '</div></div>'; }).join('') + '</div>';
+  h += '<div style="color:var(--dim);font-size:13px">Your last 40 traded breaks, up = win, down = loss (sized to the biggest).</div>';
+  const row = (n, g) => { const t = g.filter(r => r.traded); return '<tr><td>' + n + '</td><td>' + g.length + '</td><td>' + (g.length ? Math.round(100*g.filter(r => r.real === 'real').length/g.length) + '%' : '-') + '</td><td>' + t.length + '</td><td class="' + cls(sum(t)) + '">' + money(sum(t)) + '</td><td>' + (t.length ? money(sum(t)/t.length) : '-') + '</td></tr>'; };
+  h += '<table style="margin-top:8px"><tr><th>Place in the cluster</th><th>Seen</th><th>Real</th><th>Traded</th><th>&pound;</th><th>Per trade</th></tr>'
+     + [1, 2, 3, 4].map(k => row(k === 1 ? '1st break' : k === 2 ? '2nd' : k === 3 ? '3rd' : '4th or later', H.filter(r => k < 4 ? r.clPos === k : r.clPos >= 4))).join('') + '</table>';
+  h += '<table style="margin-top:8px"><tr><th>Your first buy</th><th>Trades</th><th>&pound;</th><th>Per trade</th></tr>' + ['before EARLY', 'EARLY-MID', 'MID-LATE', 'past LATE'].map(z => { const t = T.filter(r => r.zone === z);
+       return t.length ? '<tr><td>' + z + '</td><td>' + t.length + '</td><td class="' + cls(sum(t)) + '">' + money(sum(t)) + '</td><td>' + money(sum(t)/t.length) + '</td></tr>' : ''; }).join('') + '</table>';
+  h += '<table style="margin-top:8px"><tr><th>Last 10 breaks</th><th>Cl</th><th>Trade</th><th>Was</th></tr>' + H.slice(-10).reverse().map(r => '<tr><td>' + String(r.date).slice(2) + ' ' + String(r.mk).slice(0, 3) + ' ' + r.brk.slice(0, 5) + '</td><td>' + String(r.cluster || '').split(' C').pop() + '&middot;' + r.clPos + '</td><td class="' + (r.traded ? cls(r.res) : 'wh') + '">' + (r.traded ? money(r.res) + (r.stopped ? ' stop' : '') : r.inTrade ? 'in trade' : r.skipped ? 'skipped' : '-') + '</td><td class="' + (r.real === 'real' ? 'dn' : 'up') + '">' + r.real + '</td></tr>').join('') + '</table>';
+  return h + '<button class="mbtn" style="text-align:center;margin-top:8px" onclick="exportDayLow()">Save Day low breaks as CSV</button></div>';
+}
+function exportDayLow(){
+  const H = dlHist(); if (!H.length) return; const keys = []; H.forEach(r => Object.keys(r).forEach(k => { if (!keys.includes(k)) keys.push(k); }));
+  const csv = keys.join(',') + '\n' + H.map(r => keys.map(k => { const v = r[k] === undefined || r[k] === null ? '' : String(r[k]); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'})); a.download = 'DayLow_breaks_' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
 }
 function spStatsCard(){
   const sph = HIST.filter(x => x.type === 'spread'); const avg = (a, f) => a.length ? a.reduce((s, x) => s + f(x), 0)/a.length : 0;
