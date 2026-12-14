@@ -40,6 +40,8 @@ h2{font-size:20px;margin:14px 0 8px}
 .msg{min-height:22px;font-size:15px;font-weight:700;padding:3px 2px;color:var(--yellow);text-align:center}
 canvas{width:100%;flex:1 1 0;min-height:60px;height:0;display:block;background:#0e131d;border-radius:10px;border:1px solid var(--line)}   /* 14 Dec: basis 0, so a redraw can never make the chart grow and push the buttons off the screen */
 .ctl .btn{padding:10px 2px;font-size:15px}
+/* 14 Dec 2026: as the installed app the page runs under Android's navigation bar, and the phone reports no room for it: keep room ourselves */
+@media (display-mode: standalone), (display-mode: fullscreen){ .screen{padding-bottom:max(env(safe-area-inset-bottom), 58px)} }
 .top .big{font-size:26px}
 .pace{background:var(--panel2);color:var(--txt);border:1px solid var(--dim);border-radius:8px;padding:7px 9px;margin-top:6px;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap}
 #lock{position:fixed;inset:0;background:rgba(8,10,16,.96);z-index:8;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;gap:12px;font-size:17px}
@@ -433,7 +435,7 @@ canvas{width:100%;flex:1 1 0;min-height:60px;height:0;display:block;background:#
     stepLine(IND.ADL, D.adl, 1, [2, 3]); stepLine(IND.DL, D.dl, big ? 2 : 2.6, []);
     var offN = [0, 0];
     function hl(v, col, lw, dash, lab) { if (!isFinite(v)) return; g.font = 'bold 12px Segoe UI, Roboto, Arial'; if (v > hi || v < lo) { if (lab) { var u = v > hi; g.fillStyle = col; g.fillText((u ? '▲ ' : '▼ ') + lab, W - 110, u ? 14 + 15 * offN[0]++ : H - 6 - 15 * offN[1]++); } return; } g.strokeStyle = col; g.lineWidth = lw; g.setLineDash(dash); g.beginPath(); g.moveTo(0, Y(v)); g.lineTo(W, Y(v)); g.stroke(); g.setLineDash([]); if (lab) { g.fillStyle = col; g.fillText(lab, 4, Y(v) - 4); } }
-    if (big && isFinite(prevLow)) hl(prevLow, D.prev, 1, [10, 5], 'Day1Low');
+    if (big && isFinite(prevLow)) { hl(prevLow, D.prev, 1, [10, 5], ''); if (prevLow >= lo && prevLow <= hi) { g.fillStyle = D.prev; g.font = 'bold 12px Segoe UI, Roboto, Arial'; g.fillText('Day1Low', W - 62, Y(prevLow) - 4); } }
     if (E && E.phase !== 'pre') {
       if (E.b.j >= ja) { g.strokeStyle = '#ffffff88'; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(X(E.b.j), 0); g.lineTo(X(E.b.j), H); g.stroke(); g.setLineDash([]); }
       if (!big) for (var m = 0; m < 3; m++) hl(E.low + (m + 1) * E.a, E.reach[m] !== null ? D.lvP : D.lvA, 1.5, [6, 4], ['EARLY', 'MID', 'LATE'][m]);
