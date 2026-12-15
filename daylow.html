@@ -67,7 +67,7 @@ canvas{width:100%;flex:1 1 0;min-height:60px;height:0;display:block;background:#
 <div class="screen" id="sLib"><div class="scroll">
   <h2>Day low breaks - rules</h2>
   <div class="card"><b>The exercise.</b> A real day (NASDAQ or Dow, the NASDAQ button) stops 90 seconds before price breaks the day low line. Look at the big picture, then Play. SELL / BUY unlock at the break. Long only. Your results are in <b>My progress</b> (Trading Gym menu).</div>
-  <div class="card"><b>The day low line</b> (white, thick) is your PRT script on 10-second bars: DL = the last low that bounced Reversal points (NASDAQ 20, Dow 40) or held above the EMA 120 for 10 lows; ADL = the lowest price so far (grey dotted); RL = RPoint 30% back from ADL to DL (pink dashed); EMA 120 (purple dashed). The line shows the last finished bar. Day1Low = the previous day's low (grey long dashes). Pink line on the big picture = the other index, rebased at 09:30.</div>
+  <div class="card"><b>The day low line</b> (white, thick) is your PRT script on 10-second bars: DL = the last low that bounced Reversal points (NASDAQ 20, Dow 40) or held above the EMA 120 for 10 lows. The bounce must come after the low: on the bar that makes a new low only its close counts, not its high (15 Dec: a wide down bar used to set DL with no bounce); ADL = the lowest price so far (grey dotted); RL = RPoint 30% back from ADL to DL (pink dashed); EMA 120 (purple dashed). The line shows the last finished bar. Day1Low = the previous day's low (grey long dashes). Pink line on the big picture = the other index, rebased at 09:30.</div>
   <div class="card"><b>The break.</b> The first bar whose low is under DL while the line was not already broken. Only from 09:45 to 15:30.</div>
   <div class="card"><b>BUY 1</b> on an up bar (the newest bar closed above its open) or when price is above your average. Each tap = one unit of &pound;1/pt, at most 5. You buy at the bar's close + half the spread (set below: default NASDAQ 1.4, Dow 3.6), sell at the close - half. <b>SELL 1</b> scales out one unit, <b>CLOSE</b> sells all. SELL on the left, BUY on the right, as in IG.</div>
   <div class="card"><b>Stop:</b> fixed at your first buy, <b>1 a below it</b> (a = the Swing entry a: the average 5-minute range of the 90 minutes before the break; orange dashed). If a bar's low touches it, all is sold at the stop (at the open if the bar opened below it).</div>
@@ -124,8 +124,8 @@ canvas{width:100%;flex:1 1 0;min-height:60px;height:0;display:block;background:#
       if (b.l[j] > ema && fc === 1) la++;
       if (b.l[j] < ema) { la = Math.max(la - 1, 0); fc = 1; }
       if (j === 0) { dl = b.o[0]; adl = b.o[0]; }
-      if (b.l[j] < adl) adl = b.l[j];
-      if (b.h[j] > adl + R || la > LAX) { dl = adl; la = 0; }
+      var nl = b.l[j] < adl; if (nl) adl = b.l[j];
+      if ((nl ? b.c[j] : b.h[j]) > adl + R || la > LAX) { dl = adl; la = 0; }     // 15 Dec 2026: a bar that makes a NEW LOW only counts as a bounce with its CLOSE (its high may have come before the low: a wide down bar set DL with no bounce at all, 1 in 3 DL steps on NASDAQ).
       if (adl < dl - R * 1.5) rl = adl + (dl - adl) * (RPc / 100);
       DL[j] = dl; ADL[j] = adl; RL[j] = rl; EMA[j] = ema;
     }
