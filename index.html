@@ -78,6 +78,10 @@
   MID = START + 1 a, LATE = START + 2 a (a as SwingLab measures it, now EMA 45 min x clock). Data: BUILTIN_RANDOM from
   SwingLab\make_random_chunks.py (Make_Random_Chunks.bat). Every round, traded or not, is saved with its real date, time to the
   second and index (My progress: Save Random entry rounds as CSV); SwingLab\Run_GymConditions.bat looks up the market at each spot.
+  15 Dec 2026: STOP UP + EXIT ANY TIME (Swing entry, Random entry, LIVE). While price plays between the 2-minute questions the
+  EXIT and STOP UP buttons stay on screen (HOLD / ADD wait for the question). STOP UP (NumPad 6) moves your stop to half an a
+  below the price now; it is never moved down (an ADD can still lift the setting's stop above it). Works with every stop
+  setting, also 'off'. The trade log has stopUps (how many times you moved it).
 -->
 <style>
 :root{
@@ -203,6 +207,7 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
     <div class="card"><b>Sprint: quick profits.</b> The mirror of tight losses. Each trade is closed when its open PROFIT reaches the cut (spread included). A fast move can go slightly past it. Losses are not cut for you: the normal rules (add-ration, hard stop, lockout) apply. 5 tries, then the run ends. SELL on a long (or BUY on a short) only reduces or closes. History compares normal Sprint, tight losses and quick profits side by side.</div>
     <div class="card"><b>Swing entry: the swing</b> (15 Dec 2026, the same in the replayer's GYM SWINGS): <b>1</b> wait for a fall of a from the highest price since 09:30 / since the last EARLY; <b>2</b> the <b>swing low</b> = the lowest price since that fall started - it follows every new low down, never up, and is kept however old; a is taken at the low and stays fixed; <b>3</b> EARLY = price first a above the swing low, MID-WAY = 2 a, LATE = 3 a; <b>4</b> 20 minutes from EARLY; back under the low before that = failed, the search starts again at once; <b>5</b> after 20 minutes wait for a fall of a from the highest price since EARLY. a = the average 5-min range of the last 90 minutes. Before 15 Dec the low was the rolling 30-min low: when an older, lower low left the window a higher low 'aged in' and a swing could fire up to 30 min late (40% of swings). Tested on 722 days: the same results as the old rule, low to EARLY in 3.8 min (median, was 6.3).</div>
     <div class="card"><b>Swing entry stop</b> (setting, also LIVE): the trade is closed by itself when price reaches the stop. <b>1 a</b> (default) = your average buy minus one 5-min range, the same line as 'small loss' for one unit (with adds the loss is a per unit, so it can still count as 'loss too big' in total; a fast move can also jump past it); <b>half a</b> = half of that; <b>under the 30-min low</b> = where the swing idea is wrong (from MID-WAY or LATE that is 2 or 3 a away); <b>off</b> = no stop. An ADD moves the stop with your average. The stop is drawn on the chart (yellow).</div>
+    <div class="card"><b>STOP UP</b> (Swing entry, Random entry, LIVE; NumPad 6): moves your stop to <b>half an a below the price now</b>, so a good trade can't turn into a loss. You can press it again as price climbs; it is never moved down. The button shows what the stop would lock in (points x units, spread included); it is greyed out when the new stop would not be higher. EXIT and STOP UP stay on screen while price plays between the 2-minute questions, so you can get out any time; HOLD and ADD wait for the question. Careful: a stop too close behind price cuts the big swings in their normal pullbacks; the trade log counts your stopUps so the Labs can show whether moving it helps.</div>
     <div class="card"><b>Random entry</b> (12 Dec 2026): the Swing entry drill without the swing. START = a random moment between 09:30 and 14:50 of a real day, NASDAQ or Dow (shown). <b>MID = START + 1 a</b>, <b>LATE = START + 2 a</b>; a = the 5-min range as SwingLab measures it (now EMA 45 min x clock). Before 10:30 you see the day from 09:30 only; in the first 5 minutes a = the average first 5-min range of the 10 days before. WAIT gives up when price falls 1 a below START or 30 minutes pass without the next level. The stop is the Swing entry stop setting (under the 30-min low = the low of the 30 min before START). Every round, also the ones you wait out, is saved with the real date, the time to the second and the index. After the number of trades set in Settings: My progress &gt; Save Random entry rounds as CSV, then SwingLab\Run_GymConditions.bat: it looks up the market at every spot (regime, time, place in the day range, volatility, stocks, the move before) and shows where you trade better or worse than simply buying at START.</div>
     <div class="card"><b>Discipline score</b> (Sessions): <span class="up">+</span> stepping back when down, sizing up only on a good day in a winning trade, finishing without a stop. <span class="dn">&minus;</span> adding to losers, size above minimum while down on the day, a bigger trade straight after a loss (revenge), scale-outs, floor and stop hits.</div>
     <div class="card"><b>Size Call scoring</b> (your principle: <i>tight when losing, build size patiently when it goes well</i>):<br>
@@ -321,9 +326,10 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
   <div id="enManage" class="hide">
     <div class="row" style="margin:8px 0">
       <button class="btn b-out" onclick="enAct('EXIT')">EXIT</button>
-      <button class="btn b-plain" style="font-size:20px;font-weight:800" onclick="enAct('HOLD')">HOLD</button>
+      <button class="btn b-plain" id="enHold" style="font-size:20px;font-weight:800" onclick="enAct('HOLD')">HOLD</button>
       <button class="btn b-small" id="enAdd" onclick="enAct('ADD')">ADD 1</button>
     </div>
+    <div class="row" style="margin:0 0 8px"><button class="btn b-big" id="enUp" style="font-size:17px;padding:10px 4px" onclick="enAct('STOPUP')">STOP UP</button></div>
   </div>
   <div id="enReveal" class="hide">
     <div class="verdict" id="enVerdict"></div>
@@ -404,7 +410,7 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
     <div class="sub" id="sLockNote"></div>
     <label class="set">PC address for LIVE on the phone (TradingGymServer)<input id="sPcAddr" type="text" placeholder="192.168.1.23:8765" style="width:170px"></label>
     <label class="set">Swing entry stop<select id="sEnStop"><option value="1a">1 x the 5-min range (a) against you</option><option value="0.5a">half a against you</option><option value="low">under the swing low (Random entry: the 30-min low)</option><option value="off">off</option></select></label>
-    <div class="sub">Swing entry (replay and LIVE) closes the trade by itself here. 'Against you' is counted from your average buy, spread included, so an ADD moves it.</div>
+    <div class="sub">Swing entry (replay and LIVE) closes the trade by itself here. 'Against you' is counted from your average buy, spread included, so an ADD moves it. In the trade, STOP UP (NumPad 6) moves it to half an a below price, never down.</div>
     <label class="set">Random entry: trades before the Labs check<input id="sRdGoal" type="number" step="10" min="10" max="1000"></label>
     <div class="sub">When you have this many Random entry trades, My progress says it is time to save them and run Run_GymConditions.bat in SwingLab.</div>
     <label class="set">Your own data file (TrainerChunks / SpreadChunks .json)<input type="file" id="sFile" accept=".json" style="width:170px"></label>
@@ -1079,7 +1085,7 @@ function showStats(){
   $('stBody').innerHTML = h; show('sStats');
 }
 function exportTrades(){
-  const cols = ['when','date','time','soFar','day','entry','adds','lossAdds','pnl','gbp','result','piece','a','mfe','mae','stop','stopped','minutes'];
+  const cols = ['when','date','time','soFar','day','entry','adds','lossAdds','pnl','gbp','result','piece','a','mfe','mae','stop','stopped','stopUps','minutes'];
   const csv = cols.join(',') + '\n' + TRADES.map(t => cols.map(c => t[c] === undefined || t[c] === null ? '' : t[c]).join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'}));
   a.download = 'TradingGym_swing_trades_' + new Date().toISOString().slice(0,10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
@@ -1546,14 +1552,30 @@ function enPanels(which){ ['enEntry','enManage','enReveal'].forEach(id => $(id).
 function enOpen(r){ const v = r.q[r.cur]; return r.lots.reduce((s, e) => s + (v - S.spread/2 - e), 0); }
 // ---- SWING ENTRY STOP (setting S.enStop): the price (mid) where the trade is closed by itself, or null
 function enStopPx(r){
-  if (!r.lots.length || S.enStop === 'off') return null;
-  if (S.enStop === 'low') return r.L;
-  const k = S.enStop === '0.5a' ? 0.5 : 1, avg = r.lots.reduce((x, y) => x + y, 0)/r.lots.length;
-  return avg + S.spread/2 - k*r.a;
+  if (!r.lots.length) return null;
+  let px = null;
+  if (S.enStop === 'low') px = r.L;
+  else if (S.enStop !== 'off'){ const k = S.enStop === '0.5a' ? 0.5 : 1, avg = r.lots.reduce((x, y) => x + y, 0)/r.lots.length; px = avg + S.spread/2 - k*r.a; }
+  if (r.stopUp != null && (px === null || r.stopUp > px)) px = r.stopUp;          // STOP UP: your moved stop, never lower
+  return px;
+}
+// ---- STOP UP: move the stop to half an a below the price now (never down)
+function enUpTo(r){ return r.q[r.cur] - 0.5*r.a; }
+function enCanUp(r){ if (!r || !r.lots.length || r.done || r.phase !== 'manage') return false; const c = enStopPx(r); return c === null || enUpTo(r) > c + 0.5; }
+function enUpLock(r){ const px = enUpTo(r); return r.lots.reduce((s, e) => s + (px - S.spread/2 - e), 0); }
+function enStopUp(){
+  const r = EN && EN.r; if (!enCanUp(r)) return;
+  r.stopUp = enUpTo(r); r.stopUps = (r.stopUps || 0) + 1; enDraw();
+}
+function enUpBtn(){
+  const b = $('enUp'), r = EN && EN.r; if (!b || !r) return;
+  const ok = enCanUp(r); b.disabled = !ok;
+  b.textContent = ok ? 'STOP UP  (locks ' + money(enUpLock(r)) + ' pts)' : 'STOP UP';
 }
 function enStopHit(r){ const px = enStopPx(r); return px !== null && r.q[r.cur] <= px; }
 function enStopTxt(){ return S.enStop === 'off' ? 'Stop: off.' : S.enStop === 'low' ? (EN.rand ? 'Stop: under the 30-min low.' : 'Stop: under the swing low.') : 'Stop: ' + (S.enStop === '0.5a' ? 'half a' : '1 a') + ' against your average.'; }
-function enStopOut(r){ r.stopped = true; enDraw(); enFinish('STOPPED OUT after ' + Math.round((r.cur - r.entryS)/6) + ' min (' + enStopTxt().replace('Stop: ', '').replace('.', '') + ')', true); }
+function enStopOut(r){ r.stopped = true; enDraw(); const moved = r.stopUp != null && Math.abs(enStopPx(r) - r.stopUp) < 1e-9;
+  enFinish('STOPPED OUT after ' + Math.round((r.cur - r.entryS)/6) + ' min (' + (moved ? 'your moved stop, ' + r.stopUps + 'x STOP UP' : enStopTxt().replace('Stop: ', '').replace('.', '')) + ')', true); }
 function enNext(){
   if (EN && EN.live){ lvNext(); return; }
   if (!EN) return; cancelAnimationFrame(EN.raf);
@@ -1596,18 +1618,22 @@ function enAskManage(){
   const sp_ = enStopPx(r);
   $('enSub').textContent = (EN.rand ? 'a = ' + Math.round(r.a) + ' pts.' : r.q[r.cur] < r.L ? 'Below the swing low: the swing idea is wrong here.' : 'The swing low at ' + r.L.toFixed(1) + ' is where the swing idea is wrong.') + ' ' + (sp_ === null ? 'Stop: off.' : 'Stop at ' + sp_.toFixed(1) + ' (' + Math.round(r.q[r.cur] - sp_) + ' pts away).');
   const canAdd = r.lots.length < EN_MAXU;
+  r.playing = false; $('enHold').disabled = false;
   $('enAdd').disabled = !canAdd; $('enAdd').textContent = canAdd ? (o > 0 ? 'ADD 1' : 'ADD 1 (below avg)') : 'MAX ' + EN_MAXU;
-  enPanels('enManage');
+  enPanels('enManage'); enUpBtn();
 }
 function enPlayManage(){
-  const r = EN.r; r.phase = 'manage'; enPanels(null);
+  const r = EN.r; r.phase = 'manage'; r.playing = true;
+  $('enHold').disabled = true; $('enAdd').disabled = true; enPanels('enManage'); enUpBtn();
   const target = Math.min(r.endS, r.cur + EN_CHECK);
-  $('enAsk').textContent = 'Long ' + r.lots.length + ' ...'; $('enSub').textContent = '';
+  $('enAsk').textContent = 'Long ' + r.lots.length + ' ... (EXIT or STOP UP any time)'; $('enSub').textContent = '';
   enPlayTo(target, 10, () => { if (r.cur >= r.endS) enFinish('20 minutes up, closed at market', true); else enAskManage(); });
 }
 function enAct(a){
+  if (a === 'STOPUP'){ enStopUp(); return; }
   if (EN && EN.live){ lvAct(a); return; }
   if (!EN || !EN.r || EN.r.done) return; const r = EN.r;
+  if (r.playing && (a === 'HOLD' || a === 'ADD')) return;
   if (r.phase === 'entry' && !$('enEntry').classList.contains('hide')){
     if (a === 'BUY'){
       r.lots = [r.q[r.cur] + S.spread/2]; r.entryK = r.lvl; r.entryS = r.cur; r.endS = Math.min(r.n - 1, r.cur + EN_HOLD); r.traded = true;
@@ -1648,7 +1674,7 @@ function enFinish(how, traded){
   if (traded && !EN.rand){ const sp = r.spot || {};
     TRADES.push({when: new Date().toISOString().slice(0,16).replace('T',' '), date: sp.date || '', time: sp.time || '', soFar: sp.soFar, day: sp.day,
                  entry: EN_NAMES[r.entryK].toLowerCase(), adds: r.adds, lossAdds: r.lossAdds, pnl: Math.round(r.pnl), gbp: Math.round(r.pnl*S.min), result: r.kind, piece: sp.piece,
-                 a: Math.round(r.a*10)/10, mfe: Math.round(r.mfe*10)/10, mae: Math.round(r.mae*10)/10, stop: S.enStop, stopped: r.stopped ? 1 : 0, minutes: Math.round((r.cur - r.entryS)/6)});
+                 a: Math.round(r.a*10)/10, mfe: Math.round(r.mfe*10)/10, mae: Math.round(r.mae*10)/10, stop: S.enStop, stopped: r.stopped ? 1 : 0, stopUps: r.stopUps || 0, minutes: Math.round((r.cur - r.entryS)/6)});
     saveTrades(); }
   if (!traded) v = '<span class="wh">No trade</span>';
   else if (r.pnl >= 2*a) v = '<span class="up">BIG WIN ' + money(r.pnl) + '</span>';
@@ -1681,7 +1707,7 @@ function enMarks(macro){
     m.push({price: r.lv[k], col: ahead ? '#00e0e0' : '#8a8a96', txt: EN_NAMES[k] + ' +' + Math.round(r.lv[k] - (EN.rand ? r.lv[0] : r.L)) + (ahead ? '' : ' (passed)')});
   }
   if (r.lots.length){ const avg = r.lots.reduce((x, y) => x + y, 0)/r.lots.length; m.push({price: avg, col: '#3fa0ff', txt: macro ? 'you' : 'your average (' + r.lots.length + ')'}); }
-  if (r.lots.length && !r.done){ const sp_ = enStopPx(r); if (sp_ !== null && S.enStop !== 'low') m.push({price: sp_, col: '#ffa040', txt: macro ? 'stop' : 'STOP'}); }
+  if (r.lots.length && !r.done){ const sp_ = enStopPx(r), mv = r.stopUp != null && Math.abs(sp_ - r.stopUp) < 1e-9; if (sp_ !== null && (S.enStop !== 'low' || mv)) m.push({price: sp_, col: '#ffa040', txt: macro ? 'stop' : mv ? 'STOP (moved ' + r.stopUps + 'x)' : 'STOP'}); }
   return m;
 }
 function enDraw(){
@@ -1690,6 +1716,7 @@ function enDraw(){
   drawChart($('cvMac'), r.path, j, Math.max(60, Math.ceil(tNow/60) + 5), enMarks(true), 300, 'BIG PICTURE  5-min');
   drawChart($('cvMic'), r.path, j, 30, enMarks(false), 60, 'CLOSE-UP  1-min, 30 min');
   const live = r.lots.length && !r.done, o = live ? enOpen(r) : 0;
+  if (r.phase === 'manage') enUpBtn();
   $('enPos').innerHTML = live ? '<span class="up">LONG ' + r.lots.length + '</span>' : (r.done && r.traded ? 'closed' : 'flat');
   $('enAvg').innerHTML = live ? '<span class="' + cls(o) + '">' + money(o) + ' pts</span> = ' + money(o*S.min) + ' &pound;' : '';
   $('enTot').textContent = money(EN.tot); $('enTot').className = 'big ' + cls(EN.tot);
@@ -1800,7 +1827,7 @@ function rdRecord(r, traded){
                 price: traded ? Math.round((r.lots[0] - S.spread/2)*100)/100 : '', startPrice: Math.round(r.lv[0]*100)/100, a: r1(r.a), aboveLow: r1(r.lv[0] - r.L),
                 adds: r.adds || 0, lossAdds: r.lossAdds || 0, units: traded ? r.lots.length : 0, pnl: Math.round(r.pnl*10)/10, pnlA: Math.round(r.pnl/r.a*100)/100, gbp: Math.round(r.pnl*S.min),
                 result: r.kind || (traded ? '' : 'no trade'), mfe: traded ? Math.round(r.mfe*10)/10 : '', mae: traded ? Math.round(r.mae*10)/10 : '',
-                stop: S.enStop, stopped: r.stopped ? 1 : 0, minutes: traded ? Math.round((r.cur - r.entryS)/6) : '', spread: S.spread,
+                stop: S.enStop, stopped: r.stopped ? 1 : 0, stopUps: r.stopUps || 0, minutes: traded ? Math.round((r.cur - r.entryS)/6) : '', spread: S.spread,
                 b_start: b(0), b_mid: b(1), b_late: b(2), reached: r.at.filter(x => x !== null).length});
   saveRTrades();
 }
@@ -1824,7 +1851,7 @@ function rdStatsCard(){
   return h;
 }
 function exportRandom(){
-  const cols = ['when','date','time','sec','index','piece','startTime','startSec','decision','entry','price','startPrice','a','aboveLow','adds','lossAdds','units','pnl','pnlA','gbp','result','mfe','mae','stop','stopped','minutes','spread','b_start','b_mid','b_late','reached'];
+  const cols = ['when','date','time','sec','index','piece','startTime','startSec','decision','entry','price','startPrice','a','aboveLow','adds','lossAdds','units','pnl','pnlA','gbp','result','mfe','mae','stop','stopped','stopUps','minutes','spread','b_start','b_mid','b_late','reached'];
   const csv = cols.join(',') + '\n' + RTRADES.map(t => cols.map(c => t[c] === undefined || t[c] === null ? '' : t[c]).join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'}));
   a.download = 'TradingGym_random_rounds_' + new Date().toISOString().slice(0,10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
@@ -2159,7 +2186,7 @@ document.addEventListener('keydown', e => {
   } else if (on('sEN') && EN && EN.r){
     const r = EN.r;
     if (!$('enEntry').classList.contains('hide')){ const m = {Numpad3: 'BUY', Numpad5: 'WAIT'}; if (m[k]){ e.preventDefault(); enAct(m[k]); } }
-    else if (!$('enManage').classList.contains('hide')){ const m = {Numpad2: 'EXIT', Numpad5: 'HOLD', Numpad8: 'ADD'}; if (m[k]){ e.preventDefault(); enAct(m[k]); } }
+    else if (!$('enManage').classList.contains('hide')){ const m = {Numpad2: 'EXIT', Numpad5: 'HOLD', Numpad8: 'ADD', Numpad6: 'STOPUP'}; if (m[k]){ e.preventDefault(); enAct(m[k]); } }
     else if ((k === 'Numpad0' || k === 'Enter' || k === 'NumpadEnter') && !$('enReveal').classList.contains('hide')){ e.preventDefault(); enNext(); }
   } else if (on('sDrill') && Q){
     if (!Q.answered){ const m = {Numpad2: 'EXIT', Numpad7: 'SMALL', Numpad9: 'BIG'}; if (m[k]){ e.preventDefault(); answer(m[k]); } }
