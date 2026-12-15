@@ -261,6 +261,30 @@ canvas{width:100%;flex:1 1 0;min-height:60px;height:0;display:block;background:#
   async function idbGet(k) { try { var db = await idbOpen(); return await new Promise(function (res) { var q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = function () { res(q.result); }; q.onerror = function () { res(null); }; }); } catch (e) { return null; } }
   async function idbSet(k, v) { try { var db = await idbOpen(); return await new Promise(function (res) { var tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = function () { res(true); }; tx.onerror = function () { res(false); }; }); } catch (e) { return false; } }
   function pcAddr(a) { a = String(a || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, ''); if (a && !/:\d+$/.test(a)) a += ':8765'; return a; }
+  // 15 Dec 2026: the folder window must open straight from a click (the browser blocks it after the checks and the old message box,
+  // so nothing happened). Now a box with a button: the click on it opens the folder window.
+  function pickDir() {
+    return new Promise(function (res) {
+      var ov = document.createElement('div');
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:999;display:flex;align-items:center;justify-content:center';
+      ov.innerHTML = '<div style="background:#151b27;border:1px solid #9ec2ff;border-radius:12px;padding:18px;max-width:440px;color:#f4f7fb;font-size:16px">'
+        + '<b>Day low breaks LIVE on the laptop</b><br><br>Pick the folder where LiveCollector writes LiveTicks_yyyy-mm-dd.csv:<br>'
+        + '<b>Desktop \\ Niels Trading \\ LiveTicks Python</b>, then Select folder, then View files. It is remembered.'
+        + '<div id="pdMsg" style="color:#ff9b2f;margin-top:8px"></div><div style="display:flex;gap:8px;margin-top:14px">'
+        + '<button id="pdNo" style="flex:1;padding:12px;border-radius:10px;border:1px solid #2c3648;background:#1d2534;color:#f4f7fb;font-size:16px;font-weight:700">Cancel</button>'
+        + '<button id="pdGo" style="flex:2;padding:12px;border-radius:10px;border:none;background:#3fa0ff;color:#000;font-size:16px;font-weight:800">Pick the folder</button></div></div>';
+      document.body.appendChild(ov);
+      ov.querySelector('#pdNo').onclick = function () { ov.remove(); res(null); };
+      ov.querySelector('#pdGo').onclick = async function () {
+        try {
+          var d = await window.showDirectoryPicker({ id: 'liveticks', mode: 'read', startIn: 'desktop' });
+          await idbSet('liveDir', d); ov.remove(); res(d);
+        } catch (e) {
+          ov.querySelector('#pdMsg').textContent = e && e.name === 'AbortError' ? 'No folder picked - try again or Cancel.' : 'The browser said: ' + (e && e.message || e) + ' (use Chrome or Edge).';
+        }
+      };
+    });
+  }
   async function liveStart() {
     if (showLock()) return;
     var srv = await lvServer(), dir = null;
@@ -274,10 +298,7 @@ canvas{width:100%;flex:1 1 0;min-height:60px;height:0;display:block;background:#
       }
       dir = await idbGet('liveDir');
       try { if (dir && (await dir.queryPermission({ mode: 'read' })) !== 'granted' && (await dir.requestPermission({ mode: 'read' })) !== 'granted') dir = null; } catch (e) { dir = null; }
-      if (!dir) {
-        alert('Pick the folder where LiveCollector writes LiveTicks_yyyy-mm-dd.csv (remembered for next time).');
-        try { dir = await window.showDirectoryPicker({ id: 'liveticks', mode: 'read', startIn: 'desktop' }); await idbSet('liveDir', dir); } catch (e) { return; }
-      }
+      if (!dir) { dir = await pickDir(); if (!dir) return; }
     }
     stop(); if (E && E.units > 0) closeAll('close'); if (E && !E.saved) finish(true);
     LIVE = { srv: srv, dir: dir, fh: null, name: '', pos: 0, rest: '', secs: [[], []], px: [[], []], started: false, busy: false, timer: 0 };
