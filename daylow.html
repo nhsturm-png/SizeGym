@@ -69,16 +69,19 @@ canvas{width:100%;flex:1 1 0;min-height:60px;height:0;display:block;background:#
   <div class="card"><b>The exercise.</b> A real day (NASDAQ or Dow, the NASDAQ button) stops 90 seconds before price breaks the day low line. Look at the big picture, then Play. SELL / BUY unlock at the break. Long only. Your results are in <b>My progress</b> (Trading Gym menu).</div>
   <div class="card"><b>The day low line</b> (white, thick) is your PRT script on 10-second bars: DL = the last low that bounced Reversal points (NASDAQ 20, Dow 40) or held above the EMA 120 for 10 lows; ADL = the lowest price so far (grey dotted); RL = RPoint 30% back from ADL to DL (pink dashed); EMA 120 (purple dashed). The line shows the last finished bar. Day1Low = the previous day's low (grey long dashes). Pink line on the big picture = the other index, rebased at 09:30.</div>
   <div class="card"><b>The break.</b> The first bar whose low is under DL while the line was not already broken. Only from 09:45 to 15:30.</div>
-  <div class="card"><b>BUY 1</b> on an up bar (the newest bar closed above its open) or when price is above your average. Each tap = one unit of &pound;1/pt, at most 5. You buy at the bar's close + half the spread (NASDAQ 1, Dow 2), sell at the close - half. <b>SELL 1</b> scales out one unit, <b>CLOSE</b> sells all. SELL on the left, BUY on the right, as in IG.</div>
+  <div class="card"><b>BUY 1</b> on an up bar (the newest bar closed above its open) or when price is above your average. Each tap = one unit of &pound;1/pt, at most 5. You buy at the bar's close + half the spread (set below: default NASDAQ 1.4, Dow 3.6), sell at the close - half. <b>SELL 1</b> scales out one unit, <b>CLOSE</b> sells all. SELL on the left, BUY on the right, as in IG.</div>
   <div class="card"><b>Stop:</b> fixed at your first buy, <b>1 a below it</b> (a = the Swing entry a: the average 5-minute range of the 90 minutes before the break; orange dashed). If a bar's low touches it, all is sold at the stop (at the open if the bar opened below it).</div>
   <div class="card"><b>EARLY / MID / LATE</b> = the low since the break + 1, 2, 3 a (cyan = ahead, grey = reached). Markers only - they never block a trade. A new low moves them down.</div>
   <div class="card"><b>Re-entry:</b> when you are flat again you may buy again in the same break (same rules, a new stop 1 a below the new first buy) - <b>unless you were stopped out, or this break has lost more than &pound;50</b>. Then the break is done for you and the day plays on.</div>
   <div class="card"><b>How long a break plays out:</b> until <b>20 minutes after price reached EARLY</b>, even if you are flat before. Then it pauses; anything open is closed there. <b>NEXT</b> jumps to just before the next break whenever you are flat; no break is ever jumped over. At the end of a day NEXT starts a new one.</div>
   <div class="card"><b>Clusters.</b> Breaks within 10 minutes of the one before are one cluster (C2&middot;3 = cluster 2, third break). The day plays them out as it did: a break that comes while you are flat is the next exercise, a break while you are in a trade is counted ('in trade').</div>
   <div class="card"><b>Real or false</b> (your definition): real if price did not trade back above the broken DL within 15 min, or went more than 100 pts (Dow 180) below it. Saved with every break, shown in My progress.</div>
-  <div class="card"><b>Speed</b> (the button under Day): 1x = real time (one bar every 10 s), 5x, 10x. <b>Lockout:</b> a replayed day down &pound;300 locks Day low breaks for 1 hour and the other exercises for 15 minutes; a lockout in another exercise locks this one for 15 minutes.</div>
+  <div class="card"><b>Speed</b> (the button under Day, tap to change): 1x = real time (one bar every 10 s), 2x, 5x, 10x. <b>Lockout:</b> a replayed day down &pound;300 locks Day low breaks for 1 hour and the other exercises for 15 minutes; a lockout in another exercise locks this one for 15 minutes.</div>
   <div class="card"><b>LIVE</b> (Day low breaks LIVE in the menu): today's prices from LiveCollector, the same rules. On the phone it runs on the Wi-Fi page of your PC (TradingGymServer, as Swing entry LIVE); on the laptop you pick the LiveTicks folder once. No speed, no NEXT: it watches the line and buzzes when a break happens; breaks from before you started are history. Real / false is filled in 30 minutes after each break. Saved with app = live.</div>
   <div class="card"><b>Simplified for the phone:</b> 150 days built in (Make_DayLowPhone.bat picks new ones), one 10-s bar at a time, fixed settings. The laptop Day Low Gym has every second, all the days and the settings.</div>
+  <div class="card"><b>IG spread (points)</b> - applies at once and is saved with every break.<br>
+    NASDAQ <input id="pSp0" type="number" inputmode="decimal" min="0" max="10" step="0.1" style="width:70px;font-size:18px;font-weight:800;background:#fff;color:#000;border-radius:6px;border:1px solid #888;padding:4px">
+    &nbsp; Dow <input id="pSp1" type="number" inputmode="decimal" min="0" max="20" step="0.1" style="width:70px;font-size:18px;font-weight:800;background:#fff;color:#000;border-radius:6px;border:1px solid #888;padding:4px"></div>
   <div class="row"><button class="btn b-plain" id="bLibClose">Back</button></div>
 </div></div>
 <div id="toast"></div>
@@ -89,13 +92,14 @@ canvas{width:100%;flex:1 1 0;min-height:60px;height:0;display:block;background:#
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var NAMES = ['NASDAQ', 'Dow'], REV = [20, 40], RP = [30, 30], SPREAD = [1, 2], REAL = [100, 180];
+  var NAMES = ['NASDAQ', 'Dow'], REV = [20, 40], RP = [30, 30], SPREAD = [1.4, 3.6], REAL = [100, 180];
   var RELOSS = 50, EMA_L = 120, LAX = 10, LEAD = 9, FROM = 90, TO = 2160, CGAP = 60, AFTER = 120, STOPA = 1, SIZE = 1, MAXU = 5, DSTOP = 300, LOCKMIN = 60, LOCKALL = 15;
-  var SPD = { 1: 10000, 5: 2000, 10: 1000 };      // ms per 10-s bar
+  var SPD = { 1: 10000, 2: 5000, 5: 2000, 10: 1000 };   // 15 Dec: 2x added      // ms per 10-s bar
   var C = { bg: '#f4f4f0', grid: '#dcdcd4', up: '#1565c0', dn: '#e65100', dl: '#000', adl: '#555', rl: '#b0007a', ema: '#6a1b9a', prev: '#444', other: '#c2008a', lvA: '#00838f', lvP: '#9e9e9e', avg: '#0d47a1', stop: '#e65100' };
   function lsGet(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   var ST = Object.assign({ mk: 0, spd: 5 }, lsGet('daylowphone-settings', {}));
+  if (Array.isArray(ST.sp) && ST.sp.length === 2) SPREAD = ST.sp.slice(); else ST.sp = SPREAD.slice();   // 15 Dec: spreads set on the Rules page
   var HIST = lsGet('daylowphone-history', []);
   var DAYS = window.DLP_DAYS || [];
 
@@ -391,7 +395,7 @@ canvas{width:100%;flex:1 1 0;min-height:60px;height:0;display:block;background:#
       cluster: day.d + ' ' + NAMES[K] + ' C' + b.cl, clPos: b.pos, clSize: b.size, gapMin: b.gap === null ? '' : +b.gap.toFixed(1), dlDrop: b.drop === null ? '' : +b.drop.toFixed(1),
       traded: ep.traded ? 1 : 0, trades: ep.traded ? 1 + (ep.reentries || 0) : 0, noRe: ep.noRe || '', inTrade: inTrade ? 1 : 0, entryAfterS: ep.traded ? 10 * (ep.firstJ - b.j) : '', entryDepth: ep.traded ? +ep.depth.toFixed(1) : '', zone: ep.traded ? ZN[ep.zone] : '',
       maxUnits: ep.maxU || 0, adds: ep.adds || 0, addsBelow: ep.addsBelow || 0, worst: +(ep.mae || 0).toFixed(2), best: +(ep.mfe || 0).toFixed(2), res: +(ep.real || 0).toFixed(2), stopped: ep.stopped ? 1 : 0,
-      real: pend ? 'open' : o.real ? 'real' : 'false', depth30: pend ? '' : +o.depth.toFixed(1), bounce30: pend ? '' : +o.bounce.toFixed(1), stopPts: +(STOPA * ep.a).toFixed(1), app: LIVE ? 'live' : 'phone' };
+      real: pend ? 'open' : o.real ? 'real' : 'false', depth30: pend ? '' : +o.depth.toFixed(1), bounce30: pend ? '' : +o.bounce.toFixed(1), stopPts: +(STOPA * ep.a).toFixed(1), spread: SPREAD[K], app: LIVE ? 'live' : 'phone' };
   }
   function save() { lsSet('daylowphone-history', HIST); }
   function finish(passed) {
@@ -494,7 +498,7 @@ canvas{width:100%;flex:1 1 0;min-height:60px;height:0;display:block;background:#
   $('bStop').onclick = stopEx; $('bLockBack').onclick = back;
   $('bNext').onclick = next;
   $('bPlay').onclick = function () { if (running) { stop(); draw(); } else play(); };
-  $('bSpd').onclick = function () { ST.spd = ST.spd === 1 ? 5 : ST.spd === 5 ? 10 : 1; lsSet('daylowphone-settings', ST); if (running) play(); else draw(); };
+  $('bSpd').onclick = function () { ST.spd = ST.spd === 1 ? 2 : ST.spd === 2 ? 5 : ST.spd === 5 ? 10 : 1; lsSet('daylowphone-settings', ST); if (running) play(); else draw(); };
   $('bBuy').onclick = buy; $('bSell').onclick = sell1; $('bFlat').onclick = function () { closeAll('close'); };
   $('bMk').onclick = function () {
     if (LIVE && E && E.units) { toast('Close your trade first', '#8a4a00'); return; }
@@ -503,7 +507,8 @@ canvas{width:100%;flex:1 1 0;min-height:60px;height:0;display:block;background:#
     else toast(NAMES[ST.mk] + ' from the next day', '#1d2534');
   };
   $('bMk').textContent = NAMES[ST.mk];
-  $('bLib').onclick = function () { $('sDL').classList.remove('on'); $('sLib').classList.add('on'); };
+  $('bLib').onclick = function () { $('pSp0').value = SPREAD[0]; $('pSp1').value = SPREAD[1]; $('sDL').classList.remove('on'); $('sLib').classList.add('on'); };
+  [0, 1].forEach(function (k) { $('pSp' + k).onchange = function () { var v = +this.value; if (isFinite(v) && v >= 0) { SPREAD[k] = Math.round(v * 10) / 10; ST.sp = SPREAD.slice(); lsSet('daylowphone-settings', ST); } this.value = SPREAD[k]; }; });   // 15 Dec
   $('bLibClose').onclick = function () { $('sLib').classList.remove('on'); $('sDL').classList.add('on'); draw(); };
   window.addEventListener('resize', draw);
   if (!DAYS.length) setTimeout(function () { $('dAsk').textContent = 'No days found: DayLowPhoneData.js is missing (run Make_DayLowPhone.bat and upload it).'; }, 0);
