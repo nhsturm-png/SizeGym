@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f17">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>Swarm trading - Trading Gym</title>
+<!--
+swarm.html  (18 Dec 2026) - the phone version of Swarm Gym (Trainer\SwarmGym.html), part of the Trading Gym web app (GitHub Pages, Trainer\web).
+Simplified: the price moves one 10-second bar at a time. Data = DayLowPhoneData.js (the same 150 days of NASDAQ + Dow 10-s bars as Day low
+breaks, made by Trainer\make_daylow_phone.py - Make_DayLowPhone.bat picks new days for both). Works offline once opened (sw.js).
+Same rules as the laptop gym: SwarmEngine's ORIGINAL zone (the opening range of the first 45 minutes: value area 70% of the time, a range with
+4+ rotations, efficiency at most 0.3, width at least 0.5 a), starts 5 minutes before the zone is known (10:15), long only, units of
+GBP 0.05 a point, hard stop GBP 50 a trade and GBP 100 a day (the day ends), speeds 1x 2x 5x 10x 20x.
+-->
+<style>
+:root{ --bg:#0b0f17; --panel:#151b27; --panel2:#1d2534; --line:#2c3648; --txt:#f4f7fb; --dim:#b9c3d3; --blue:#3fa0ff; --orange:#ff9b2f; --yellow:#ffe14d; --white:#ffffff; }
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;overscroll-behavior:none;overflow:hidden}
+body{touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.screen{display:none;flex-direction:column;height:100vh;height:100dvh;max-width:900px;margin:0 auto;padding:env(safe-area-inset-top) 8px calc(env(safe-area-inset-bottom) + 4px);overflow:hidden}
+.screen.on{display:flex}
+h2{font-size:20px;margin:14px 0 8px}
+.scroll{overflow-y:auto;flex:1;padding-bottom:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:8px 0;line-height:1.4}
+.card b{color:var(--white)}
+.row{display:flex;gap:8px;align-items:center}
+.btn{flex:1;border:none;border-radius:12px;font-size:20px;font-weight:800;padding:16px 4px;cursor:pointer;color:#000;letter-spacing:.5px}
+.btn:disabled{opacity:.3}
+.b-sell{background:var(--orange)} .b-buy{background:var(--blue)} .b-exit{background:#e8edf5}
+.b-plain{background:var(--panel2);color:var(--txt);border:1px solid var(--line);font-size:16px;padding:12px 4px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:6px;padding:6px 2px}
+.big{font-size:26px;font-weight:800;line-height:1}
+.lbl{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.5px}
+.up{color:var(--blue)} .dn{color:var(--orange)} .wh{color:var(--white)}
+.msg{min-height:22px;font-size:15px;font-weight:700;padding:3px 2px;color:var(--yellow);text-align:center}
+canvas{width:100%;flex:1 1 0;min-height:60px;height:0;display:block;background:#0e131d;border-radius:10px;border:1px solid var(--line)}
+.ctl .btn{padding:10px 2px;font-size:15px}
+@media (display-mode: standalone), (display-mode: fullscreen){ .screen{padding-bottom:max(env(safe-area-inset-bottom), 58px)} }
+.pace{background:var(--panel2);color:var(--txt);border:1px solid var(--dim);border-radius:8px;padding:7px 9px;margin-top:6px;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{border-bottom:1px solid var(--line);padding:4px 5px;text-align:right} th{color:#fff} td:first-child,th:first-child{text-align:left}
+#lock{position:fixed;inset:0;background:rgba(8,10,16,.96);z-index:8;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;gap:12px;font-size:17px}
+#lock b{font-size:44px}
+#toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);padding:8px 14px;border-radius:10px;font-weight:700;display:none;z-index:7;border:1px solid var(--line);max-width:92%;text-align:center;color:#fff}
+</style>
+</head>
+<body>
+<div class="screen on" id="sSW">
+  <div class="top">
+    <div><div class="lbl">In the zone</div><div class="big" id="dZp">-</div><div style="font-size:13px;color:var(--dim)" id="dClk"></div></div>
+    <div style="text-align:center"><div class="lbl">Position / open</div><div style="font-size:19px;font-weight:800" id="dPos">flat</div><div style="font-size:13px;color:var(--dim)" id="dAvg"></div></div>
+    <div style="text-align:right"><div class="lbl">Day (&pound;)</div><div class="big wh" id="dTot">0.00</div><button class="pace" id="bSpd">Speed 5x</button></div>
+  </div>
+  <div class="card" style="margin:2px 0;padding:6px 12px;flex:0 0 auto"><div style="font-size:16px;font-weight:800" id="dAsk"></div><div style="font-size:13px;color:var(--dim)" id="dSub"></div></div>
+  <canvas id="cBig" style="flex:2.2 1 0"></canvas>
+  <canvas id="cPL" style="flex:0.9 1 0;margin-top:6px"></canvas>
+  <div class="msg" id="gate"></div>
+  <div class="row" style="margin:2px 0 6px"><button class="btn b-sell" style="padding:13px 4px" id="bSell">SELL</button><button class="btn b-exit" style="padding:13px 4px" id="bFlat">CLOSE</button><button class="btn b-buy" style="padding:13px 4px" id="bBuy">BUY</button></div>
+  <div class="row ctl" style="margin:0 0 4px"><button class="btn b-plain" id="bBack">&#9664;</button><button class="btn b-plain" id="bPlay">Play</button><button class="btn b-plain" id="bJump">+5 min</button><button class="btn b-plain" id="bView">90 min</button><button class="btn b-plain" id="bMk">NASDAQ</button><button class="btn b-plain" id="bLib">Rules</button><button class="btn b-buy" id="bNew">NEW</button></div>
+</div>
+
+<div class="screen" id="sLib"><div class="scroll">
+  <h2>Swarm trading - rules</h2>
+  <div class="card"><b>The exercise.</b> Trade SwarmEngine's zone by hand: build a swarm of tiny positions low in the opening zone, scale out high, get out when the zone fails. A real day (NASDAQ or Dow, the NASDAQ button; the date is shown when the day is over) starts at <b>10:10</b>, five minutes before the opening zone is known. From <b>10:15</b> you may trade, long only, until 16:00. The only limits are the two stops.</div>
+  <div class="card"><b>The zone</b> (cyan) = SwarmEngine's original zone: the first <b>45 minutes</b> as 10-second closes; the <b>value area</b> = the narrowest band around the busiest price holding <b>70%</b> of the time. Bottom = 0, top = 100. A <b>range</b> when price crossed its middle at least 4 times, the efficiency (net move / path) is at most 0.3 and it is at least 0.5 a wide (a = the average 5-minute range). Only days with a range are used. Before 10:15 the dotted box = the window's high and low so far.</div>
+  <div class="card"><b>The lines</b> (only lines - you trade on your own decisions): blue band = <b>BUY zone 0-25</b>, orange band = <b>SELL zone 75-100</b>, white dash-dot = <b>the way out</b>, 1 a under the zone bottom (where the strategy is flat: the zone has failed), yellow dotted = your average. Blue triangles = your buys, orange = your sells, x = a stop.</div>
+  <div class="card"><b>BUY</b> = 1 unit of <b>&pound;0.05 a point</b> (tiny on purpose: the structure counts, not the money), no limit on units. <b>SELL</b> = 1 unit, <b>CLOSE</b> = all. You buy at the bar's close + half the spread, sell at the close - half (set below). A <b>trade</b> runs from flat to flat; all the buys and sells inside it are the swarm.</div>
+  <div class="card"><b>Hard stops.</b> <b>&pound;50 a trade</b>: when this trade (closed + open) reaches -&pound;50, everything is sold at that price (at the bar's open if it opened beyond). <b>&pound;100 a day</b>: when the day (closed + open) reaches -&pound;100, everything is sold and the day is over. A lockout in another exercise or gym closes this one too, as everywhere in the gym.</div>
+  <div class="card"><b>Speed</b> (the button under Day): 1x = real time (one bar every 10 s), 2x, 5x, 10x, 20x. <b>+5 min</b> plays 5 minutes at once (the stops are still checked bar by bar). <b>90 min / Day</b> = the chart shows the last 90 minutes or the whole day. The lower chart: your units (cyan, left) and the day's P&amp;L (yellow, right) with the day stop (orange dashed).</div>
+  <div class="card"><b>Simplified for the phone:</b> the 150 days of Day low breaks (Make_DayLowPhone.bat picks new ones), one 10-s bar at a time. The laptop Swarm Gym has every second, all the days and the settings. Your results: <b>History</b> below (kept on this phone).</div>
+  <div class="card"><b>IG spread (points)</b> - applies at once.<br>
+    NASDAQ <input id="pSp0" type="number" inputmode="decimal" min="0" max="10" step="0.1" style="width:70px;font-size:18px;font-weight:800;background:#fff;color:#000;border-radius:6px;border:1px solid #888;padding:4px">
+    &nbsp; Dow <input id="pSp1" type="number" inputmode="decimal" min="0" max="20" step="0.1" style="width:70px;font-size:18px;font-weight:800;background:#fff;color:#000;border-radius:6px;border:1px solid #888;padding:4px"></div>
+  <div class="row"><button class="btn b-plain" id="bHist">History</button><button class="btn b-plain" id="bLibClose">Back</button></div>
+</div></div>
+<div class="screen" id="sHist"><div class="scroll">
+  <h2>Swarm trading - history</h2>
+  <div id="hBody"></div>
+  <div class="row"><button class="btn b-plain" id="bHistClose">Back</button></div>
+</div></div>
+<div id="toast"></div>
+<div id="lock"><div>LOCKED</div><div id="lockWhy"></div><b id="lockLeft">15:00</b><button class="btn b-plain" style="flex:0" id="bLockBack">&#9664; Trading Gym menu</button></div>
+
+<script src="DayLowPhoneData.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var NAMES = ['NASDAQ', 'Dow'], OPEN = 9 * 3600 + 30 * 60, SPEEDS = [1, 2, 5, 10, 20];
+  var UNIT = 0.05, TSTOP = 50, DSTOP = 100, WIN = 270, LEAD = 30, VA = 0.7, ROTMIN = 4, EFFMAX = 0.3, MINW = 0.5, OUTA = 1.0, BLO = 0, BHI = 25, SLO = 75, SHI = 100;
+  var C = { bg: '#f4f4f0', grid: '#dcdcd4', txt: '#111', dim: '#555', up: '#1565c0', dn: '#e65100', zone: '#00838f', price: '#000', yel: '#b08800', way: '#333' };
+  function lsGet(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  var ST = Object.assign({ mk: 0, spd: 2, view: 0, sp: [1.4, 3.6] }, lsGet('swarmphone-settings', {}));
+  function saveST() { lsSet('swarmphone-settings', ST); }
+  var HIST = lsGet('swarmphone-history', []);
+  var DAYS = window.DLP_DAYS || [];
+
+  function b64(s) { var bin = atob(s), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+  async function decode(d) {      // the Day low phone packing: NASDAQ and Dow, 10-s bars open high low close
+    var buf = await new Response(new Blob([b64(d.z)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    var dv = new DataView(buf), n = d.n, m4 = 4 * n, off = 8, out = [];
+    for (var m = 0; m < 2; m++) {
+      var c = dv.getInt32(4 * m, true), O = new Float64Array(n), H = new Float64Array(n), L = new Float64Array(n), Cl = new Float64Array(n), v = [c / 10];
+      for (var i = 1; i < m4; i++) { c += dv.getInt16(off, true); off += 2; v.push(c / 10); }
+      for (i = 0; i < n; i++) { O[i] = v[4 * i]; H[i] = v[4 * i + 1]; L[i] = v[4 * i + 2]; Cl[i] = v[4 * i + 3]; }
+      out.push({ o: O, h: H, l: L, c: Cl, n: n });
+    }
+    return out;
+  }
+  // SwarmEngine's zone_at (opening range): the closes of the first 45 minutes' 10-second bars
+  function opZone(b) {
+    var x = Array.prototype.slice.call(b.c, 0, WIN), lo = Math.min.apply(null, x), hi = Math.max.apply(null, x);
+    if (!(hi > lo)) return { ok: false, why: 'flat' };
+    var nb = 30, h = new Array(nb).fill(0), ed = [];
+    for (var e = 0; e <= nb; e++) ed.push(lo + (hi - lo) * e / nb);
+    x.forEach(function (v) { var k = Math.floor((v - lo) / (hi - lo) * nb); if (k >= nb) k = nb - 1; if (k < 0) k = 0; h[k]++; });
+    var m = 0; for (e = 1; e < nb; e++) if (h[e] > h[m]) m = e;
+    var a_ = m, b_ = m, got = h[m];
+    while (got < VA * x.length) { var L = a_ > 0 ? h[a_ - 1] : -1, R = b_ < nb - 1 ? h[b_ + 1] : -1; if (R >= L) { b_++; got += h[b_]; } else { a_--; got += h[a_]; } }
+    var val = ed[a_], vah = ed[b_ + 1], mid = (val + vah) / 2, rot = 0, sg = function (v) { return v > mid ? 1 : v < mid ? -1 : 0; };
+    for (var k = 1; k < x.length; k++) if (sg(x[k]) !== sg(x[k - 1])) rot++;
+    var c1 = []; for (k = 0; k < x.length; k += 6) c1.push(x[k]);
+    var path = 0; for (k = 1; k < c1.length; k++) path += Math.abs(c1[k] - c1[k - 1]);
+    var eff = path > 0 ? Math.abs(c1[c1.length - 1] - c1[0]) / path : 0, nb5 = Math.floor(x.length / 30), s5 = 0;
+    for (var q = 0; q < nb5; q++) { var sl = x.slice(q * 30, q * 30 + 31); s5 += Math.max.apply(null, sl) - Math.min.apply(null, sl); }
+    var a5 = nb5 ? s5 / nb5 : hi - lo, wa = (vah - val) / a5, ok = rot >= ROTMIN && eff <= EFFMAX && wa >= MINW;
+    return { ok: ok, why: ok ? '' : rot < ROTMIN ? 'too few rotations' : eff > EFFMAX ? 'directional' : 'too narrow', val: val, vah: vah, a5: a5, wa: wa, rot: rot, eff: eff };
+  }
+
+  // ---------------------------------------------------------------- lock (a lockout elsewhere in the gym closes this exercise)
+  function shared() { var g = lsGet('gyms_lock_all', null); return g && g.by !== 'Swarm Gym' ? g : null; }
+  function tgLock() { var L = lsGet('sizegym_lock', {}); return Math.max(L.until || 0, L.ex === 'swarm' ? L.exUntil || 0 : 0); }
+  function lockUntil() { var g = shared(); return Math.max(g ? g.until || 0 : 0, tgLock()); }
+  function lockLeft() { return Math.max(0, lockUntil() - Date.now()); }
+  var lockT = null;
+  function showLock() {
+    var l = lockLeft();
+    if (l <= 0) { $('lock').style.display = 'none'; clearInterval(lockT); lockT = null; return false; }
+    pause(); $('lock').style.display = 'flex'; var g = lsGet('gyms_lock_all', {});
+    $('lockWhy').textContent = 'Lockout in ' + (g.by || 'Trading Gym') + (g.ex && g.ex !== g.by ? ' (' + g.ex + ')' : '') + ': this exercise is closed too. Step away from the screen.';
+    var m = Math.floor(l / 60000), s = Math.floor(l / 1000) % 60; $('lockLeft').textContent = m + ':' + (s < 10 ? '0' : '') + s;
+    if (!lockT) lockT = setInterval(showLock, 1000);
+    return true;
+  }
+
+  // ---------------------------------------------------------------- state
+  var day = null, B = null, OTH = null, Z = null, LN = null, k = 0, N = 0, timer = null, running = false, dayDone = true;
+  var pos = 0, cost = 0, cash = 0, inTrade = false, tr0 = 0, TR = [], EVS = [], PL = [], curT = null, maxU = 0, best = 0, worst = 0, stops = 0, dayStopHit = false;
+  function gbp(v) { return (v < 0 ? '−' : '') + Math.abs(v).toFixed(2); }
+  function clk(j) { var s = OPEN + 10 * j, h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; }
+  function half() { return ST.sp[ST.mk] / 2; }
+  function zp(v) { return Z ? 100 * (v - Z.val) / Math.max(1e-9, Z.vah - Z.val) : NaN; }
+  function px() { return B.c[k]; }
+  function openPL(p) { return pos > 0 ? pos * UNIT * ((p === undefined ? px() : p) - half() - cost / pos) : 0; }
+  function dayPL(p) { return cash + openPL(p); }
+  function tradePL(p) { return inTrade ? cash - tr0 + openPL(p) : 0; }
+  function toast(t, bad) { var el = $('toast'); el.textContent = t; el.style.background = bad ? '#6b3600' : '#123a66'; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(function () { el.style.display = 'none'; }, 2000); }
+  function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+
+  async function newDay() {
+    if (showLock()) return;
+    if (day && !dayDone) endDay('new day');
+    pause(); if (!DAYS.length) { $('dAsk').textContent = 'No days: DayLowPhoneData.js is missing.'; return; }
+    $('dAsk').textContent = 'Finding a day ...';
+    var used = lsGet('swarmphone-used', {}), pick = null, dec = null, z = null;
+    for (var t = 0; t < 60 && !pick; t++) {
+      var free = DAYS.filter(function (d) { return !used[d.d + '|' + ST.mk]; });
+      if (!free.length) { used = {}; free = DAYS.slice(); }
+      var d = free[Math.floor(Math.random() * free.length)], dd = await decode(d), b = dd[ST.mk];
+      used[d.d + '|' + ST.mk] = 1;
+      if (b.n < WIN + 60) continue;
+      var zz = opZone(b); if (!zz.ok) continue;
+      pick = d; dec = dd; z = zz;
+    }
+    lsSet('swarmphone-used', used);
+    if (!pick) { $('dAsk').textContent = 'No day with a range found.'; return; }
+    day = pick; B = dec[ST.mk]; OTH = dec[1 - ST.mk]; N = B.n - 1; Z = z;
+    var w = Z.vah - Z.val; LN = { blo: Z.val + w * BLO / 100, bhi: Z.val + w * BHI / 100, slo: Z.val + w * SLO / 100, shi: Z.val + w * SHI / 100, way: Z.val - OUTA * Z.a5 };
+    k = WIN - LEAD; pos = 0; cost = 0; cash = 0; inTrade = false; TR = []; EVS = []; PL = []; curT = null; maxU = 0; best = 0; worst = 0; stops = 0; dayStopHit = false; dayDone = false;
+    for (var i = 0; i <= k; i++) PL.push(0);
+    draw(); upd(); play();
+  }
+  function canTrade() { return day && !dayDone && k >= WIN && lockLeft() <= 0; }
+  function ev(u, p, tag) { EVS.push({ j: k, p: p, u: u, pos: pos, tag: tag || '' }); }
+  function buy() {
+    if (!canTrade()) { if (day && !dayDone && k < WIN) toast('Not yet: the zone is known at 10:15'); return; }
+    var p = px() + half();
+    if (!inTrade) { inTrade = true; tr0 = cash; curT = { t0: k, buys: [], sells: [], maxU: 0, best: 0, worst: 0 }; }
+    pos += 1; cost += p; maxU = Math.max(maxU, pos); curT.maxU = Math.max(curT.maxU, pos); curT.buys.push([k, +p.toFixed(1), 1, +zp(px()).toFixed(1)]);
+    ev(1, px(), ''); buzz(15); draw(); upd();
+  }
+  function sellN(u, p, tag) {                 // p = the price (mid) it is sold at
+    if (pos <= 0) return;
+    u = Math.min(u, pos); var f = p - half(), avg = cost / pos, pl = u * UNIT * (f - avg);
+    cash += pl; cost -= u * avg; pos -= u; if (pos < 1e-9) { pos = 0; cost = 0; }
+    if (curT) curT.sells.push([k, +f.toFixed(1), u, +zp(p).toFixed(1), +pl.toFixed(3), tag || '']);
+    EVS.push({ j: k, p: p, u: -u, pos: pos, tag: tag || '' });
+    if (pos === 0 && inTrade) { curT.t1 = k; curT.res = cash - tr0; curT.end = tag || ''; TR.push(curT); curT = null; inTrade = false; }
+  }
+  function sell1() { if (!canTrade()) return; sellN(1, px(), ''); buzz(15); draw(); upd(); }
+  function closeAll() { if (!day || dayDone || pos <= 0) return; sellN(pos, px(), 'close'); buzz(25); draw(); upd(); }
+
+  // one 10-second bar: the stops on the bar's open and low, then its close
+  function stepBar() {
+    k++;
+    var o = B.o[k], lo = B.l[k];
+    if (inTrade && pos > 0) {
+      var closed = cash - tr0, lvl = cost / pos + half() - (TSTOP + closed) / (pos * UNIT);          // the mid price where this trade is at -TSTOP
+      var dl = cost / pos + half() - (DSTOP + cash) / (pos * UNIT);                                  // ... where the day is at -DSTOP
+      var hit = Math.max(lvl, dl);
+      if (lo <= hit) {
+        var at = Math.min(o, hit), isDay = dl >= lvl;
+        if (isDay) { dayStopHit = true; sellN(pos, at, 'day stop'); }
+        else { stops++; sellN(pos, at, 'trade stop'); toast('TRADE STOP: this trade lost £' + TSTOP + ' - all sold', true); buzz([80, 60, 80]); }
+      }
+    }
+    if (curT) { var t = tradePL(); curT.best = Math.max(curT.best, t); curT.worst = Math.min(curT.worst, t); }
+    var dp = dayPL(); PL[k] = dp; best = Math.max(best, dp); worst = Math.min(worst, dp);
+    if (dayStopHit || dp <= -DSTOP) { if (pos > 0) sellN(pos, px(), 'day stop'); dayStopHit = true; endDay('day stop'); return false; }
+    if (k === WIN) { buzz(40); toast('The zone is known: trade it'); }
+    if (k >= N) { endDay('16:00'); return false; }
+    return true;
+  }
+  function endDay(why) {
+    if (dayDone || !day) return;
+    if (pos > 0) sellN(pos, px(), why === '16:00' ? '16:00' : why);
+    dayDone = true; pause();
+    if (TR.length || why !== 'new day') {
+      HIST.push({ at: new Date().toISOString(), d: day.d, mk: ST.mk, res: +cash.toFixed(3), why: why, zone: { val: +Z.val.toFixed(1), vah: +Z.vah.toFixed(1), a5: +Z.a5.toFixed(1), wa: +Z.wa.toFixed(2), rot: Z.rot, eff: +Z.eff.toFixed(3) },
+                  trades: TR.map(function (t) { return { t0: t.t0, t1: t.t1, res: +t.res.toFixed(3), end: t.end, maxU: t.maxU, best: +t.best.toFixed(2), worst: +t.worst.toFixed(2), buys: t.buys, sells: t.sells }; }),
+                  maxU: maxU, best: +best.toFixed(2), worst: +worst.toFixed(2), stops: stops, dayStop: dayStopHit, unit: UNIT, app: 'phone' });
+      lsSet('swarmphone-history', HIST);
+    }
+    if (dayStopHit) buzz([200, 100, 200]);
+    draw(); upd();
+  }
+  function play() { if (!day || dayDone || showLock()) return; running = true; clearInterval(timer); timer = setInterval(tick, 10000 / SPEEDS[ST.spd]); upd(); }
+  function pause() { running = false; clearInterval(timer); timer = null; upd(); }
+  function tick() { if (!running) return; stepBar(); draw(); upd(); }
+  function jump() { if (!day || dayDone || showLock()) return; for (var i = 0; i < 30; i++) if (!stepBar()) break; draw(); upd(); }
+
+  // ---------------------------------------------------------------- drawing
+  function prep(c) { var d = window.devicePixelRatio || 1, r = c.getBoundingClientRect(); c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); var g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.fillStyle = C.bg; g.fillRect(0, 0, r.width, r.height); return { g: g, W: r.width, H: r.height }; }
+  function draw() {
+    var P = prep($('cBig')), g = P.g, W = P.W, H = P.H;
+    if (!day) { g.fillStyle = C.dim; g.font = '16px sans-serif'; g.textAlign = 'center'; g.fillText('NEW = a new day', W / 2, H / 2); drawPL(); return; }
+    var j0 = ST.view ? 0 : Math.max(0, k - 540), j1 = ST.view ? N : Math.max(j0 + 540, k + 30), L = 4, R = 54, w = W - L - R, top = 6, h = H - 22;
+    var lo = 1e18, hi = -1e18; for (var j = j0; j <= k; j++) { if (B.l[j] < lo) lo = B.l[j]; if (B.h[j] > hi) hi = B.h[j]; }
+    if (k >= WIN) { lo = Math.min(lo, LN.way, Z.val); hi = Math.max(hi, Z.vah); } else { lo = Math.min(lo, B.l[0]); }
+    var pad = (hi - lo) * 0.06 + 1; lo -= pad; hi += pad;
+    var X = function (j) { return L + (j - j0) / (j1 - j0) * w; }, Y = function (v) { return top + h - (v - lo) / (hi - lo) * h; };
+    g.font = '11px sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left';
+    var st = Math.pow(10, Math.floor(Math.log10((hi - lo) / 4))); if ((hi - lo) / st > 8) st *= 2; if ((hi - lo) / st > 8) st *= 2.5;
+    for (var v = Math.ceil(lo / st) * st; v <= hi; v += st) { g.strokeStyle = C.grid; g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(L + w, Y(v)); g.stroke(); g.fillStyle = C.dim; g.fillText(v.toFixed(0), L + w + 4, Y(v)); }
+    g.textAlign = 'center'; g.textBaseline = 'top'; var tstep = ST.view ? 360 : 180;
+    for (j = Math.ceil(j0 / tstep) * tstep; j <= j1; j += tstep) { g.strokeStyle = C.grid; g.beginPath(); g.moveTo(X(j), top); g.lineTo(X(j), top + h); g.stroke(); g.fillStyle = C.dim; g.fillText(clk(j), X(j), top + h + 3); }
+    function hl(val, col, dash, lab, from) { if (val < lo || val > hi) return; var xa = Math.max(L, X(from)); g.strokeStyle = col; g.lineWidth = 1.6; g.setLineDash(dash); g.beginPath(); g.moveTo(xa, Y(val)); g.lineTo(L + w, Y(val)); g.stroke(); g.setLineDash([]); if (lab) { g.font = 'bold 11px sans-serif'; g.textAlign = 'right'; g.textBaseline = 'bottom'; g.fillStyle = col; g.fillText(lab, L + w - 2, Y(val) - 1); } }
+    function bandf(a, b, col, from) { var xa = Math.max(L, X(from)); g.fillStyle = col; g.fillRect(xa, Y(b), L + w - xa, Y(a) - Y(b)); }
+    if (k >= WIN) {
+      g.fillStyle = 'rgba(0,131,143,0.10)'; if (X(WIN) > L) g.fillRect(Math.max(L, X(0)), Y(Z.vah), X(WIN) - Math.max(L, X(0)), Y(Z.val) - Y(Z.vah));
+      bandf(LN.blo, LN.bhi, 'rgba(21,101,192,0.20)', WIN); bandf(LN.slo, LN.shi, 'rgba(230,81,0,0.20)', WIN);
+      hl(Z.val, C.zone, [7, 4], 'zone 0', WIN); hl(Z.vah, C.zone, [7, 4], 'zone 100 (' + Z.wa.toFixed(1) + ' a)', WIN); hl(LN.way, C.way, [8, 3, 2, 3], 'way out', WIN);
+      if (pos > 0) hl(cost / pos - half(), C.yel, [2, 3], 'your avg', j0);
+    } else {
+      var blo = 1e18, bhi = -1e18; for (j = 0; j <= k; j++) { if (B.l[j] < blo) blo = B.l[j]; if (B.h[j] > bhi) bhi = B.h[j]; }
+      g.strokeStyle = C.zone; g.setLineDash([3, 3]); g.strokeRect(Math.max(L, X(0)), Y(bhi), X(k) - Math.max(L, X(0)), Y(blo) - Y(bhi)); g.setLineDash([]);
+      g.fillStyle = C.zone; g.font = 'bold 11px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'bottom'; g.fillText('the zone is known at 10:15', Math.max(L, X(0)) + 3, Y(bhi) - 2);
+    }
+    var bw = w / (j1 - j0);                                         // the bars: a line of closes when narrow, high-low bars when wide
+    g.strokeStyle = C.price; g.lineWidth = bw > 2 ? 1 : 1.2; g.beginPath();
+    if (bw > 2) { for (j = j0; j <= k; j++) { g.moveTo(X(j), Y(B.h[j])); g.lineTo(X(j), Y(B.l[j])); } g.stroke(); }
+    else { var step = Math.max(1, Math.floor(1 / bw)); for (j = j0; j <= k; j += step) { var hh = -1e18, ll = 1e18; for (var q = j; q < Math.min(k + 1, j + step); q++) { hh = Math.max(hh, B.h[q]); ll = Math.min(ll, B.l[q]); } g.moveTo(X(j), Y(hh)); g.lineTo(X(j), Y(ll)); } g.stroke(); }
+    EVS.forEach(function (e) {
+      if (e.j < j0) return; var x = X(e.j), y = Y(e.p), s = 7; g.beginPath();
+      if (e.u > 0) { g.moveTo(x, y - s); g.lineTo(x - s, y + s * 0.7); g.lineTo(x + s, y + s * 0.7); g.fillStyle = C.up; } else { g.moveTo(x, y + s); g.lineTo(x - s, y - s * 0.7); g.lineTo(x + s, y - s * 0.7); g.fillStyle = C.dn; }
+      g.closePath(); g.fill();
+      if (/stop/.test(e.tag)) { g.strokeStyle = C.dn; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x - 7, y - 7); g.lineTo(x + 7, y + 7); g.moveTo(x + 7, y - 7); g.lineTo(x - 7, y + 7); g.stroke(); }
+    });
+    g.font = 'bold 12px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';                    // the price now, on a white tag over the axis
+    var tx = px().toFixed(1), tw = g.measureText(tx).width; g.fillStyle = '#ffffff'; g.fillRect(L + w + 1, Y(px()) - 8, tw + 6, 16); g.strokeStyle = C.price; g.lineWidth = 1; g.strokeRect(L + w + 1, Y(px()) - 8, tw + 6, 16);
+    g.fillStyle = C.price; g.fillText(tx, L + w + 4, Y(px()));
+    drawPL();
+  }
+  function drawPL() {
+    var P = prep($('cPL')), g = P.g, W = P.W, H = P.H; if (!day) return;
+    var L = 22, R = 54, w = W - L - R, top = 6, h = H - 12, mu = Math.max(1, maxU), plo = Math.min(-DSTOP * 1.08, worst), phi = Math.max(DSTOP * 0.3, best * 1.1);
+    var X = function (j) { return L + j / N * w; }, Yu = function (u) { return top + h - u / (mu * 1.1) * h; }, Yp = function (v) { return top + h - (v - plo) / (phi - plo) * h; };
+    g.fillStyle = 'rgba(0,131,143,0.25)'; g.strokeStyle = C.zone; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(0), Yu(0));
+    var u = 0, e = 0; for (var j = 0; j <= k; j++) { while (e < EVS.length && EVS[e].j <= j) { u = EVS[e].pos; e++; } g.lineTo(X(j), Yu(u)); }
+    g.lineTo(X(k), Yu(0)); g.closePath(); g.fill();
+    g.strokeStyle = '#888'; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(L, Yp(0)); g.lineTo(L + w, Yp(0)); g.stroke();
+    g.strokeStyle = C.dn; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(L, Yp(-DSTOP)); g.lineTo(L + w, Yp(-DSTOP)); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = C.yel; g.lineWidth = 2; g.beginPath(); for (j = 0; j <= k; j++) { var v = PL[j] || 0; if (j === 0) g.moveTo(X(j), Yp(v)); else g.lineTo(X(j), Yp(v)); } g.stroke();
+    g.font = '11px sans-serif'; g.textBaseline = 'middle'; g.fillStyle = C.zone; g.textAlign = 'right'; g.fillText(String(Math.round(mu)), L - 3, Yu(mu)); g.fillText('0', L - 3, Yu(0));
+    g.fillStyle = C.yel; g.textAlign = 'left'; g.fillText('£0', L + w + 4, Yp(0)); g.fillStyle = C.dn; g.fillText('−£' + DSTOP, L + w + 4, Yp(-DSTOP));
+    g.fillStyle = C.yel; g.fillText('£' + gbp(PL[k] || 0), L + w + 4, Math.max(top + 6, Math.min(top + h - 6, Yp(PL[k] || 0))));
+  }
+
+  // ---------------------------------------------------------------- the panel
+  function upd() {
+    $('bSpd').textContent = 'Speed ' + SPEEDS[ST.spd] + 'x'; $('bPlay').textContent = running ? 'Pause' : 'Play'; $('bMk').textContent = NAMES[ST.mk]; $('bView').textContent = ST.view ? 'Day' : '90 min';
+    var on = canTrade(); $('bBuy').disabled = !on; $('bSell').disabled = !on || pos <= 0; $('bFlat').disabled = !day || dayDone || pos <= 0;
+    if (!day) { $('dAsk').textContent = 'Swarm trading'; $('dSub').textContent = 'NEW = a real day, 5 minutes before the opening zone is known. Rules = how it works.'; return; }
+    var known = k >= WIN, p = zp(px());
+    $('dZp').textContent = known ? p.toFixed(0) : '-'; $('dZp').className = 'big ' + (known && p < 0 ? 'dn' : known && p > 100 ? 'up' : 'wh'); $('dClk').textContent = clk(k) + ' · ' + NAMES[ST.mk];
+    $('dPos').textContent = pos > 0 ? pos + ' u · ' + gbp(openPL()) : 'flat'; $('dPos').className = pos > 0 ? (openPL() >= 0 ? 'up' : 'dn') : 'wh';
+    $('dAvg').textContent = pos > 0 ? 'avg ' + (cost / pos).toFixed(1) + ' (' + zp(cost / pos - half()).toFixed(0) + ' in the zone)' : '';
+    var dp = dayDone ? cash : dayPL(); $('dTot').textContent = gbp(dp); $('dTot').className = 'big ' + (dp > 0 ? 'up' : dp < 0 ? 'dn' : 'wh');
+    var a = $('dAsk'), sb = $('dSub'), gt = $('gate');
+    if (dayDone) {
+      a.textContent = (dayStopHit ? 'DAY STOP - ' : 'Day over - ') + NAMES[ST.mk] + ' ' + day.d + ': £' + gbp(cash) + ' in ' + TR.length + ' trade' + (TR.length === 1 ? '' : 's');
+      sb.textContent = 'NEW for the next day. Rules > History for your results.'; gt.textContent = '';
+    } else if (!known) {
+      a.textContent = 'Building the opening zone - known at 10:15'; sb.textContent = 'Look at the morning. BUY / SELL open at 10:15.'; gt.textContent = '';
+    } else {
+      a.textContent = 'Zone ' + Z.val.toFixed(1) + ' - ' + Z.vah.toFixed(1) + '  (' + Z.wa.toFixed(1) + ' a, ' + Z.rot + ' rotations)';
+      sb.textContent = 'BUY zone ' + LN.blo.toFixed(1) + '-' + LN.bhi.toFixed(1) + ' · SELL zone ' + LN.slo.toFixed(1) + '-' + LN.shi.toFixed(1) + ' · way out ' + LN.way.toFixed(1);
+      gt.textContent = inTrade ? 'Trade ' + gbp(tradePL()) + ' (stop at −' + TSTOP + ') · day stop left £' + gbp(DSTOP + dayPL()) : (running ? '' : 'Paused - Play to go on');
+    }
+  }
+
+  // ---------------------------------------------------------------- history
+  function history() {
+    var H = HIST, n = H.length, tot = H.reduce(function (s, h) { return s + h.res; }, 0), html = '';
+    html += '<div class="card"><b>' + n + ' days</b>, total <b>£' + gbp(tot) + '</b>' + (n ? ', average £' + gbp(tot / n) + ', won ' + (100 * H.filter(function (h) { return h.res > 0; }).length / n).toFixed(0) + '% of days, day stops ' + H.filter(function (h) { return h.dayStop; }).length + ', trade stops ' + H.reduce(function (s, h) { return s + (h.stops || 0); }, 0) : '') + '.</div>';
+    var labs = ['below -50', '-50 to 0', '0-25', '25-50', '50-75', '75-100', 'above 100'], Bk = {};
+    function bk(z) { return z < -50 ? labs[0] : z < 0 ? labs[1] : z < 25 ? labs[2] : z < 50 ? labs[3] : z < 75 ? labs[4] : z <= 100 ? labs[5] : labs[6]; }
+    H.forEach(function (h) { (h.trades || []).forEach(function (t) {
+      var q = t.buys.map(function (b) { return { z: b[3], p: b[1], left: b[2] }; });
+      t.sells.forEach(function (s) { var left = s[2]; while (left > 1e-9 && q.length) { var b = q[0], tk = Math.min(left, b.left); b.left -= tk; left -= tk; var g = bk(b.z), pl = tk * (h.unit || UNIT) * (s[1] - b.p); Bk[g] = Bk[g] || { n: 0, pl: 0, w: 0 }; Bk[g].n += tk; Bk[g].pl += pl; if (pl > 0) Bk[g].w++; if (b.left <= 1e-9) q.shift(); } });
+    }); });
+    html += '<div class="card"><b>Your buys by where in the zone</b> (0 = bottom, 100 = top; sold first in first out)<table><tr><th>Bought at</th><th>units</th><th>£</th><th>£ a unit</th></tr>';
+    labs.forEach(function (l) { var b = Bk[l]; if (b) html += '<tr><td>' + l + '</td><td>' + b.n + '</td><td class="' + (b.pl > 0 ? 'up' : 'dn') + '">' + gbp(b.pl) + '</td><td>' + gbp(b.pl / b.n) + '</td></tr>'; });
+    html += '</table></div><div class="card"><b>Every day</b> (newest first)<table><tr><th>Day</th><th>Index</th><th>Zone a</th><th>Trades</th><th>Best</th><th>Worst</th><th>£</th></tr>';
+    H.slice().reverse().slice(0, 200).forEach(function (h) { html += '<tr><td>' + h.d + '</td><td>' + (h.mk ? 'Dow' : 'NDX') + '</td><td>' + h.zone.wa.toFixed(1) + '</td><td>' + h.trades.length + '</td><td>' + gbp(h.best) + '</td><td>' + gbp(h.worst) + '</td><td class="' + (h.res > 0 ? 'up' : h.res < 0 ? 'dn' : '') + '">' + gbp(h.res) + (h.dayStop ? ' STOP' : '') + '</td></tr>'; });
+    html += '</table></div>';
+    $('hBody').innerHTML = html; show('sHist');
+  }
+
+  function show(id) { ['sSW', 'sLib', 'sHist'].forEach(function (s) { $(s).classList.toggle('on', s === id); }); if (id === 'sSW') setTimeout(draw, 30); }
+  function back() { if (day && !dayDone && TR.length + (inTrade ? 1 : 0) > 0) endDay('left'); location.href = location.protocol === 'file:' ? 'TradingGym.html' : (location.hostname.indexOf('github') >= 0 || /\/web\//.test(location.pathname) ? 'index.html' : 'TradingGym.html'); }
+  $('bBuy').onclick = buy; $('bSell').onclick = sell1; $('bFlat').onclick = closeAll; $('bNew').onclick = newDay; $('bJump').onclick = jump;
+  $('bPlay').onclick = function () { if (running) pause(); else play(); };
+  $('bSpd').onclick = function () { ST.spd = (ST.spd + 1) % SPEEDS.length; saveST(); if (running) play(); upd(); };
+  $('bView').onclick = function () { ST.view = ST.view ? 0 : 1; saveST(); draw(); upd(); };
+  $('bMk').onclick = function () { ST.mk = 1 - ST.mk; saveST(); upd(); toast(NAMES[ST.mk] + ' from the next day (NEW)'); };
+  $('bLib').onclick = function () { pause(); $('pSp0').value = ST.sp[0]; $('pSp1').value = ST.sp[1]; show('sLib'); };
+  $('bLibClose').onclick = function () { var a = parseFloat($('pSp0').value), b = parseFloat($('pSp1').value); if (isFinite(a)) ST.sp[0] = a; if (isFinite(b)) ST.sp[1] = b; saveST(); show('sSW'); upd(); };
+  $('bHist').onclick = history; $('bHistClose').onclick = function () { show('sLib'); };
+  $('bBack').onclick = back; $('bLockBack').onclick = back;
+  window.addEventListener('resize', draw);
+  window.addEventListener('pagehide', function () { if (day && !dayDone && TR.length + (inTrade ? 1 : 0) > 0) endDay('left'); });
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () {});
+  window.SWP = { newDay: newDay, buy: buy, sell1: sell1, closeAll: closeAll, jump: jump, pause: pause, st: function () { return { k: k, pos: pos, cash: cash, Z: Z, day: day && day.d, dayDone: dayDone, TR: TR }; }, history: history };
+  showLock(); draw(); upd();
+})();
+</script>
+</body>
+</html>
