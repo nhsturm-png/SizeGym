@@ -8,7 +8,7 @@
 <link rel="icon" href="icon-192.png">
 <title>Swarm trading - Trading Gym</title>
 <!--
-swarm.html  (18 Dec 2026) - the phone version of Swarm Gym (Trainer\SwarmGym.html), part of the Trading Gym web app (GitHub Pages, Trainer\web).
+swarm.html  (18 Dec 2026; 20 Dec: Export days in History) - the phone version of Swarm Gym (Trainer\SwarmGym.html), part of the Trading Gym web app (GitHub Pages, Trainer\web).
 Simplified: the price moves one 10-second bar at a time. Data = DayLowPhoneData.js (the same 150 days of NASDAQ + Dow 10-s bars as Day low
 breaks, made by Trainer\make_daylow_phone.py - Make_DayLowPhone.bat picks new days for both). Works offline once opened (sw.js).
 Same rules as the laptop gym: SwarmEngine's ORIGINAL zone (the opening range of the first 45 minutes: value area 70% of the time, a range with
@@ -79,7 +79,8 @@ td,th{border-bottom:1px solid var(--line);padding:4px 5px;text-align:right} th{c
 <div class="screen" id="sHist"><div class="scroll">
   <h2>Swarm trading - history</h2>
   <div id="hBody"></div>
-  <div class="row"><button class="btn b-plain" id="bHistClose">Back</button></div>
+  <div class="row"><button class="btn b-plain" id="bHistExp">Export days</button><button class="btn b-plain" id="bHistClose">Back</button></div>
+  <p style="color:#b9c3d3;font-size:13px">Export days: all your Swarm days with every buy and sell to a file in Downloads (SwarmGym_days_phone_...json). Get it onto the PC (e.g. e-mail it to yourself) into Downloads, then run Swarm Gym import there: the replayer, CommonLab and the Excel overview get them, with the laptop days.</p>
 </div></div>
 <div id="toast"></div>
 <div id="lock"><div>LOCKED</div><div id="lockWhy"></div><b id="lockLeft">15:00</b><button class="btn b-plain" style="flex:0" id="bLockBack">&#9664; Trading Gym menu</button></div>
@@ -350,6 +351,17 @@ td,th{border-bottom:1px solid var(--line);padding:4px 5px;text-align:right} th{c
   $('bMk').onclick = function () { ST.mk = 1 - ST.mk; saveST(); upd(); toast(NAMES[ST.mk] + ' from the next day (NEW)'); };
   $('bLib').onclick = function () { pause(); $('pSp0').value = ST.sp[0]; $('pSp1').value = ST.sp[1]; show('sLib'); };
   $('bLibClose').onclick = function () { var a = parseFloat($('pSp0').value), b = parseFloat($('pSp1').value); if (isFinite(a)) ST.sp[0] = a; if (isFinite(b)) ST.sp[1] = b; saveST(); show('sSW'); upd(); };
+  function exportDays() {                     // 20 Dec 2026: every stored day to a file, for the PC (Swarm Gym import)
+    if (!HIST.length) { toast('No days stored yet'); return; }
+    var now = new Date(), st = now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2) + '_' + ('0' + now.getHours()).slice(-2) + ('0' + now.getMinutes()).slice(-2);
+    var o = { app: 'phone', what: 'Swarm Gym days', exported: now.toISOString(), timeBase: 'i = 10-second bar from 09:30 New York', days: HIST };
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(o)], { type: 'application/json' }));
+    a.download = 'SwarmGym_days_phone_' + st + '.json';
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    toast('Saved ' + HIST.length + ' days to Downloads');
+  }
+  $('bHistExp').onclick = exportDays;
   $('bHist').onclick = history; $('bHistClose').onclick = function () { show('sLib'); };
   $('bBack').onclick = back; $('bLockBack').onclick = back;
   window.addEventListener('resize', draw);
