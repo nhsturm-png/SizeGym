@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f17">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>Train Game - Trading Gym</title>
+<!--
+train.html (21 Dec 2026) - the PHONE version of the Train Game (laptop: Trainer\TrainGame.html), part of the Trading Gym web app
+(GitHub Pages, Trainer\web). Data: TrainPhoneData.js (1-minute closes of NASDAQ + the 12 stocks, made by make_train_phone.py -
+Make_TrainPhone.bat). Same rules as the laptop: the lines are train tracks in % since 09:31, you start on NASDAQ, the game stops when
+your train crosses another (a real cross: the lines were at least the gap apart since they last met), STAY or JUMP, every jump moves the
+stock tracks down by the jump cost (leaving NASDAQ twice), the score is you vs NASDAQ in NASDAQ points, ending on NASDAQ = lost.
+-->
+<style>
+:root{ --bg:#0b0f17; --panel:#151b27; --panel2:#1d2534; --line:#2c3648; --txt:#f4f7fb; --dim:#b9c3d3; --blue:#3fa0ff; --orange:#ff9b2f; --cy:#00e0e0; }
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;overscroll-behavior:none;overflow:hidden}
+body{touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh;max-width:900px;margin:0 auto;padding:env(safe-area-inset-top) 6px calc(env(safe-area-inset-bottom) + 4px)}
+#bar{display:flex;align-items:center;gap:8px;padding:6px 2px 4px}
+#bar .ttl{font-weight:800;font-size:16px}
+#bar .sp{flex:1}
+.sc{font-size:20px;font-weight:800} .upc{color:#7dbcff} .dnc{color:#ffb060}
+#prompt{font-size:13.5px;font-weight:700;padding:5px 8px;border-radius:8px;background:#2d2440;color:#efe6ff;margin-bottom:4px;line-height:1.3}
+#prompt.go{background:#123a66;color:#fff} #prompt.end{background:#0d4a4a;color:#fff} #prompt.bad{background:#6b3600;color:#fff}
+#cvWrap{flex:1;position:relative;min-height:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+#info{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);padding:4px 4px;font-variant-numeric:tabular-nums}
+#info b{color:#fff}
+#ctrl{display:flex;gap:6px}
+.btn{flex:1;border:1px solid #556;border-radius:12px;font-size:17px;font-weight:800;padding:13px 4px;background:#2b2b38;color:#fff}
+.btn.blue{background:#123a66;border-color:#7dbcff} .btn.small{flex:0 0 52px}
+#ask{display:none;background:var(--panel);border:2px solid var(--cy);border-radius:12px;padding:8px 10px;max-height:46vh;overflow-y:auto}
+#ask h3{margin:0 0 2px;font-size:16px} #ask .sm{font-size:13px;color:var(--dim);margin-bottom:6px}
+#ask button{display:block;width:100%;text-align:left;font-size:18px;font-weight:800;margin:6px 0;padding:12px 12px;border-radius:10px;color:#fff;border:2px solid #9a9aa8;background:#2b2b38}
+#ask button.jmp{background:#123a66}
+#ask .hint{color:#b9c3d3;font-weight:400;font-size:12.5px;margin-left:4px}
+.ovl{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;z-index:5;padding:env(safe-area-inset-top) 10px 10px}
+.ovl .scroll{overflow-y:auto;flex:1;font-size:15px;line-height:1.45}
+.ovl h2{margin:12px 0 6px;font-size:20px} .ovl h3{color:#9ccaff;margin:14px 0 4px;font-size:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums} td,th{border-bottom:1px solid #2c3648;padding:3px 4px;text-align:right} td:first-child,th:first-child{text-align:left}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="bar"><span class="ttl">TRAIN GAME</span><span class="sp"></span><span id="sTime" style="color:#b9c3d3;font-size:14px"></span><span id="sScore" class="sc">0.0</span></div>
+  <div id="prompt">Loading ...</div>
+  <div id="cvWrap"><canvas id="cv"></canvas></div>
+  <div id="info"><span>On <b id="pOn">NASDAQ</b></span><span>Jumps <b id="pJ">0</b></span><span>Moved down <b id="pOff">0.0</b></span></div>
+  <div id="ask"><h3 id="askT"></h3><div class="sm" id="askS"></div><div id="askB"></div></div>
+  <div id="ctrl">
+    <button class="btn blue" id="bNew">New day</button>
+    <button class="btn" id="bPlay">Play</button>
+    <button class="btn small" id="bSlow">−</button>
+    <button class="btn small" id="bFast">+</button>
+    <button class="btn small" id="bMore">☰</button>
+  </div>
+</div>
+<div class="ovl" id="more"><div class="row" style="display:flex;gap:6px;margin-top:8px"><button class="btn" id="bRep">History</button><button class="btn" id="bLib">Rules</button><button class="btn" id="bMenu">Gym menu</button><button class="btn blue" id="bClose">Close</button></div>
+  <div class="scroll" id="moreBody"></div></div>
+<script src="TrainPhoneData.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var C = { bg: '#0b0f17', grid: '#222a3a', txt: '#f4f7fb', dim: '#b9c3d3', me: '#ffe14d' };
+  var SPEEDS = [0.5, 1, 2, 4, 8];
+  // 21 Dec 2026: colours for red-green colour blindness (checked with a deuteranopia / protanopia simulation): 4 colours on the
+  // blue - yellow axis and by lightness - strong blue, light sky blue, dark orange, light grey - told apart further by the line
+  // style: solid, dashed, dotted. NASDAQ = white and thick, YOUR path = bright yellow (far lighter than the dark orange).
+  var COL = { AAPL: '#4a7dff', NVDA: '#d06a00', MSFT: '#7cc8ff', GOOGL: '#c8c8d0', AMZN: '#4a7dff', AVGO: '#d06a00', META: '#7cc8ff',
+              TSLA: '#c8c8d0', MU: '#4a7dff', GS: '#d06a00', CAT: '#7cc8ff', HD: '#c8c8d0' };
+  var DASH = { AMZN: [7, 4], AVGO: [7, 4], META: [7, 4], TSLA: [7, 4], MU: [2, 3], GS: [2, 3], CAT: [2, 3], HD: [2, 3] };
+  var ORDER = ['NASDAQ', 'AAPL', 'NVDA', 'MSFT', 'GOOGL', 'AMZN', 'AVGO', 'META', 'TSLA', 'MU', 'GS', 'CAT', 'HD'];
+  function lsGet(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  var DEF = { cost: 1.4, gap: 40, spd: 2 };
+  var SET = Object.assign({}, DEF, lsGet('trainphone-settings', {}));
+  function saveSet() { lsSet('trainphone-settings', SET); }
+  var HIST = lsGet('trainphone-history', []);
+  function saveHist() { lsSet('trainphone-history', HIST.slice(-3000)); }
+  var ALL = (window.TP_DAYS || []).slice();
+  function b64ToBytes(s) { var bin = atob(s), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+  async function decodeDay(d) {                          // NASDAQ + 12 stocks, d.m 1-minute closes each (x100, int32 first then int16 steps)
+    var buf = await new Response(new Blob([b64ToBytes(d.z)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    var dv = new DataView(buf), m = (window.TP_NAMES || []).length, n = d.m, off = 4 * m, out = [];
+    for (var j = 0; j < m; j++) { var c = dv.getInt32(4 * j, true), a = new Float64Array(n); a[0] = c / 100; for (var i = 1; i < n; i++) { c += dv.getInt16(off, true); off += 2; a[i] = c / 100; } out.push(a); }
+    return out;
+  }
+  // ---------------------------------------------------------------- state
+  var day = null, T = [], M = 0, t = 0, base = 0, running = false, over = true, asking = null, acc = 0, lastT = 0, spd = SET.spd, dirty = true, picking = false;
+  var me = 0, off = 0, OFF = [], RIDE = [], JUMPS = [], arm = [], cPct = 0, gPct = 0, V = [];
+  // V[k] = YOUR train's value (% since 09:31): it moves with the train you are on. A jump keeps your value (the switch is at that
+  // minute's prices: no free points from the lines having moved apart inside the minute) and costs what the move down of the stock
+  // tracks costs you: onto a stock 1 x the jump cost, leaving NASDAQ 2 x, onto NASDAQ nothing (the stocks you may return to are lower).
+  // T[j] = {name, v: % since 09:31 per minute (raw), col}; j = 0 is NASDAQ. OFF[k] = the stock tracks' move down at minute k (%). RIDE[k] = the train you were on at minute k.
+  function shown(j, k) { return T[j].v[k] + (j === 0 ? 0 : OFF[k]); }      // a track as drawn (stock tracks moved down)
+  function pts(pct) { return pct / 100 * base; }
+  function money(v) { return (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1); }
+  function clock(k) { var s = 9 * 3600 + 31 * 60 + 60 * k, h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h + ':' + (m < 10 ? '0' : '') + m; }
+  function score(k) { return pts(V[k] - shown(0, k)); }
+  function nextCost() { return SET.cost * (me === 0 ? 2 : 1); }
+
+  async function newDay() {
+    if (picking) return;
+    if (day && !over) endDay(true);
+    picking = true; running = false; $('prompt').className = ''; $('prompt').textContent = 'Finding a day ...'; hideAsk();
+    try {
+      var used = lsGet('trainphone-used', {}), free = ALL.filter(function (d) { return !used[d.d]; });
+      if (!free.length) { used = {}; free = ALL.slice(); }
+      var d = free[Math.floor(Math.random() * free.length)]; used[d.d] = 1; lsSet('trainphone-used', used);
+      var all = await decodeDay(d), names = (window.TP_NAMES || []).slice(1), S = all.slice(1);
+      M = d.m; var nd = all[0]; base = nd[0];
+      T = [{ name: 'NASDAQ', v: nd.map(function (x) { return 100 * (x / base - 1); }), col: '#ffffff' }];
+      ORDER.slice(1).forEach(function (nm) {
+        var j = names.indexOf(nm); if (j < 0 || !(S[j][0] > 0)) return;
+        var b = S[j][0], v = new Float64Array(M); for (var k2 = 0; k2 < M; k2++) v[k2] = 100 * (S[j][k2] / b - 1);
+        T.push({ name: nm, v: v, col: COL[nm] || '#c8c8c8' });
+      });
+      day = d; t = 0; me = 0; off = 0; OFF = [0]; RIDE = [0]; V = [0]; JUMPS = []; over = false; asking = null;
+      cPct = 100 * SET.cost / base; gPct = 100 * SET.gap / base;
+      arm = T.map(function (q, j) { return false; });     // all lines start at 0 %: a train counts once it has been the gap away from yours
+      running = true; acc = 0; lastT = performance.now(); dirty = true;
+      $('prompt').className = 'go'; $('prompt').textContent = 'You are on NASDAQ. ' + (T.length - 1) + ' stock trains. Beat NASDAQ.';
+    } finally { picking = false; }
+  }
+
+  function step() {                                      // one minute on
+    if (over || asking) return false;
+    if (t >= M - 1) { endDay(false); return false; }
+    t++; OFF[t] = off; RIDE[t] = me; V[t] = V[t - 1] + shown(me, t) - shown(me, t - 1);
+    var cross = [];
+    for (var j = 0; j < T.length; j++) {
+      if (j === me) continue;
+      var d0 = V[t - 1] - shown(j, t - 1), d1 = V[t] - shown(j, t);
+      if (Math.abs(d1) >= gPct) arm[j] = true;
+      if (arm[j] && ((d0 > 0 && d1 <= 0) || (d0 < 0 && d1 >= 0))) { cross.push({ j: j, up: d1 < 0 }); arm[j] = false; }
+    }
+    if (cross.length) { ask(cross); return false; }
+    if (t >= M - 1) { endDay(false); return false; }
+    return true;
+  }
+
+  // 21 Dec 2026: the answer buttons in the colour of their train, with a short sample of its line (style included)
+  function lum(hex) { var c = [1, 3, 5].map(function (i) { return parseInt(hex.substr(i, 2), 16) / 255; }).map(function (v) { return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+  function btnStyle(j) { var c = T[j].col, L = lum(c), dark = (L + 0.05) / 0.053 > 1.05 / (L + 0.05);   /* the text colour with the higher contrast */ return 'background:' + c + ';border-color:' + c + ';color:' + (dark ? '#0b0b10' : '#ffffff') + ';'; }
+  function sample(j) {
+    var d = DASH[T[j].name] || [], col = j === 0 ? '#ffffff' : T[j].col, wd = j === 0 ? 3 : 2.2;
+    return '<span style="display:inline-block;vertical-align:middle;background:#111118;border-radius:4px;padding:2px 6px;margin-left:8px"><svg width="56" height="12" style="display:block"><line x1="2" y1="6" x2="54" y2="6" stroke="' + col + '" stroke-width="' + wd + '"' + (d.length ? ' stroke-dasharray="' + d.join(',') + '"' : '') + '/></svg></span>';
+  }
+  function ask(cross) {
+    running = false; asking = cross;
+    cross.sort(function (a, b) { return shown(b.j, t) - shown(a.j, t); });
+    var c = nextCost();
+    $('askT').textContent = clock(t) + ' - your train ' + T[me].name + ' crosses ' + cross.map(function (x) { return T[x.j].name; }).join(', ');
+    $('askS').innerHTML = 'You vs NASDAQ now: <b class="' + (score(t) >= 0 ? 'upc' : 'dnc') + '">' + money(score(t)) + ' pts</b>. Jump cost ' + c.toFixed(1) + ' pts onto a stock' + (me === 0 ? ' (leaving NASDAQ: twice)' : ', 0 onto NASDAQ') + '.';
+    var h = '<button class="stay" data-j="-1" style="' + btnStyle(me) + '">STAY on ' + T[me].name + sample(me) + '</button>';
+    cross.slice(0, 8).forEach(function (x, q) {
+      h += '<button class="jmp" data-j="' + x.j + '" style="' + btnStyle(x.j) + '">JUMP to ' + T[x.j].name + ' <span class="hint" style="color:inherit;opacity:.85">' + (x.up ? 'rising' : 'falling') + '</span>' + sample(x.j) + '</button>';
+    });
+    $('askB').innerHTML = h; $('ask').style.display = 'block';
+    if (navigator.vibrate) try { navigator.vibrate(35); } catch (e) {}
+    Array.prototype.forEach.call($('askB').querySelectorAll('button'), function (b) { b.onclick = function () { answer(+b.getAttribute('data-j')); }; });
+    dirty = true;
+  }
+  function hideAsk() { $('ask').style.display = 'none'; asking = null; dirty = true; }
+  function answer(j) {
+    if (!asking) return;
+    if (j >= 0) {
+      var from = me, c = SET.cost * (from === 0 ? 2 : 1);
+      off -= 100 * c / base; OFF[t] = off;               // the stock tracks move down from this minute on
+      me = j; RIDE[t] = me;
+      if (j !== 0) V[t] -= 100 * c / base;                  // you are on a stock track as it moves down
+      JUMPS.push({ k: t, from: T[from].name, to: T[j].name, cost: j !== 0 ? c : 0, sc: score(t) });
+      arm = T.map(function (q, i) { return Math.abs(V[t] - shown(i, t)) >= gPct; });
+    }
+    hideAsk();
+    if (t >= M - 1) { endDay(false); return; }
+    running = true; lastT = performance.now(); acc = 0; dirty = true;
+  }
+
+  function endDay(quit) {
+    if (over || !day) return;
+    over = true; running = false; hideAsk();
+    var sc = me === 0 ? 0 : score(t), won = me !== 0 && sc > 0;
+    var dt = new Date(day.d + 'T12:00:00Z').toUTCString().slice(0, 16);
+    HIST.push({ at: new Date().toISOString(), d: day.d, sc: +sc.toFixed(2), won: won, end: T[me].name, jumps: JUMPS.length, quit: quit,
+                ndx: +pts(T[0].v[t]).toFixed(1), ndxPct: +T[0].v[t].toFixed(3), moved: +pts(-off).toFixed(2), upTo: clock(t),
+                path: JUMPS.map(function (x) { return [clock(x.k), x.to, +x.sc.toFixed(1)]; }) });
+    saveHist();
+    $('prompt').className = won ? 'end' : 'bad';
+    $('prompt').textContent = (quit ? 'Day left at ' + clock(t) + ' - ' : 'Day over - ') + dt + ': ' + (me === 0 ? 'you ended ON NASDAQ - lost.' : (won ? 'YOU BEAT NASDAQ by ' : 'NASDAQ beat you by ') + Math.abs(sc).toFixed(1) + ' pts on ' + T[me].name + '.') +
+                              ' ' + JUMPS.length + ' jumps.';
+    dirty = true;
+  }
+
+  // ---------------------------------------------------------------- drawing (phone)
+  var cv = $('cv'), ctx = cv.getContext('2d'), Wd = 0, Ht = 0;
+  function fit() { var r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); ctx.setTransform(d, 0, 0, d, 0, 0); Wd = r.width; Ht = r.height; dirty = true; }
+  window.addEventListener('resize', function () { setTimeout(fit, 60); });
+  function niceStep(span, n) { var raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p; return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p; }
+  function draw() {
+    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, Wd, Ht);
+    if (!day) { ctx.fillStyle = C.dim; ctx.font = '15px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Tap New day', Wd / 2, Ht / 2); return; }
+    var L = 34, R = 62, Tp = 8, B = 20, w = Wd - L - R, h = Ht - Tp - B, j, k;
+    // the phone shows the day so far: the x axis is 09:31 to now (+ a little room), so the lines stay readable
+    var span = Math.max(20, Math.round(t * 1.35 + 10));    // 21 Dec 2026: the open as 20 minutes, then the axis grows with the day
+    var lo = Infinity, hi = -Infinity;
+    for (j = 0; j < T.length; j++) for (k = 0; k <= t; k++) { var v = shown(j, k); if (v < lo) lo = v; if (v > hi) hi = v; }
+    for (k = 0; k <= t; k++) { if (V[k] < lo) lo = V[k]; if (V[k] > hi) hi = V[k]; }
+    var pad = Math.max(0.05, (hi - lo) * 0.06); lo -= pad; hi += pad;
+    var X = function (k) { return L + k / span * w; }, Y = function (v) { return Tp + h - (v - lo) / (hi - lo) * h; };
+    ctx.font = '10px sans-serif'; ctx.textBaseline = 'middle'; var st = niceStep(hi - lo, 5);
+    for (var g = Math.ceil(lo / st) * st; g <= hi; g += st) { var y = Y(g); ctx.strokeStyle = Math.abs(g) < 1e-9 ? '#4a5268' : C.grid; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + w, y); ctx.stroke(); ctx.fillStyle = C.dim; ctx.textAlign = 'right'; ctx.fillText(g.toFixed(st < 0.1 ? 2 : 1), L - 3, y); }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top'; var ev = span > 240 ? 60 : span > 120 ? 30 : span > 40 ? 15 : 5;
+    for (var m = ev - 1; m < span; m += ev) { var x = X(m); ctx.strokeStyle = C.grid; ctx.beginPath(); ctx.moveTo(x, Tp); ctx.lineTo(x, Tp + h); ctx.stroke(); ctx.fillStyle = C.dim; ctx.fillText(clock(m), x, Tp + h + 4); }
+    for (j = T.length - 1; j >= 0; j--) {
+      // 21 Dec 2026: at a crossing only the trains you can jump to (and yours) stand out; the rest fade until you decide
+      var cand = asking && asking.some(function (x) { return x.j === j; }), dim = asking && !cand && j !== me && j !== 0,
+          ndxAsk = asking && j === 0 && !cand && me !== 0;      // NASDAQ stands out a bit too (the benchmark), less than the choices
+      ctx.strokeStyle = T[j].col; ctx.lineWidth = cand ? 3.2 : ndxAsk ? 1.8 : (j === 0 ? 2.2 : 1); ctx.setLineDash(DASH[T[j].name] || []); ctx.globalAlpha = dim ? 0.15 : cand ? 1 : ndxAsk ? 0.6 : j === 0 ? (over ? 0.8 : 1) : (over ? 0.28 : 0.85);
+      if (cand) { ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 7; }      // a white halo: stands out by brightness, not by colour
+      ctx.beginPath();
+      for (k = 0; k <= t; k++) { if (k === 0) ctx.moveTo(X(k), Y(shown(j, k))); else ctx.lineTo(X(k), Y(shown(j, k))); }
+      ctx.stroke(); ctx.globalAlpha = 1; ctx.shadowBlur = 0; ctx.setLineDash([]);
+    }
+    ctx.strokeStyle = '#000000'; ctx.lineWidth = 2.2 + 3; ctx.globalAlpha = 0.85; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath();   // a dark edge so the yellow path stands clear of the lines next to it
+    for (k = 0; k <= t; k++) { if (k === 0) ctx.moveTo(X(k), Y(V[k])); else ctx.lineTo(X(k), Y(V[k])); }
+    ctx.stroke();
+    ctx.strokeStyle = C.me; ctx.lineWidth = 2.2; ctx.globalAlpha = 1;   /* 21 Dec 2026: your path as thick as NASDAQ */ ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath();
+    for (k = 0; k <= t; k++) { var yy = Y(V[k]); if (k === 0) ctx.moveTo(X(k), yy); else ctx.lineTo(X(k), yy); }
+    ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+    JUMPS.forEach(function (jp, q) {
+      var xj = X(jp.k), yj = Y(V[jp.k]), ti = T.findIndex(function (z) { return z.name === jp.to; });
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(xj, yj, 4.5, 0, 7); ctx.fill(); ctx.strokeStyle = C.me; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = q % 2 ? 'top' : 'bottom';
+      var tx = jp.to, tw = ctx.measureText(tx).width, ty = yj + (q % 2 ? 7 : -7);
+      ctx.fillStyle = 'rgba(11,15,23,0.85)'; ctx.fillRect(xj - tw / 2 - 2, q % 2 ? ty - 1 : ty - 12, tw + 4, 12);
+      ctx.fillStyle = ti >= 0 ? T[ti].col : '#fff'; ctx.fillText(tx, xj, ty);
+    });
+    var xn = X(t);
+    var labs = T.map(function (q, i) { return { i: i, y: Y(i === me ? V[t] : shown(i, t)) }; }).sort(function (a, b) { return a.y - b.y; });
+    for (var q = 1; q < labs.length; q++) if (labs[q].y - labs[q - 1].y < 11) labs[q].y = labs[q - 1].y + 11;
+    var ov = labs.length ? labs[labs.length - 1].y - (Tp + h) : 0; if (ov > 0) labs.forEach(function (l) { l.y -= ov; });
+    labs.forEach(function (l) {
+      var i = l.i, isMe = i === me, yv = Y(isMe ? V[t] : shown(i, t));
+      ctx.fillStyle = T[i].col; ctx.fillRect(xn - (isMe ? 6 : 3), yv - (isMe ? 6 : 3), isMe ? 12 : 6, isMe ? 12 : 6);
+      if (isMe) { ctx.strokeStyle = C.me; ctx.lineWidth = 2.5; ctx.strokeRect(xn - 8, yv - 8, 16, 16); }
+      ctx.font = (isMe || i === 0 ? 'bold ' : '') + '10px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.globalAlpha = asking && !isMe && !asking.some(function (z) { return z.j === i; }) ? (i === 0 ? 0.7 : 0.3) : 1;
+      ctx.fillStyle = isMe ? C.me : T[i].col; ctx.fillText((isMe ? '▶' : '') + (i === 0 ? 'NDX' : T[i].name), L + w + 3, l.y);
+    });
+    ctx.globalAlpha = 1;
+  }
+  function side() {
+    $('bPlay').textContent = running ? 'Pause' : 'Play';
+    $('bSlow').disabled = spd === 0; $('bFast').disabled = spd === SPEEDS.length - 1;
+    if (!day) return;
+    var sc = score(t);
+    $('sScore').textContent = money(sc); $('sScore').className = 'sc ' + (sc > 0 ? 'upc' : sc < 0 ? 'dnc' : '');
+    $('sTime').textContent = clock(t) + ' · ' + SPEEDS[spd] + ' min/s';
+    $('pOn').textContent = T[me].name; $('pOn').style.color = me === 0 ? '#fff' : C.me;
+    $('pJ').textContent = JUMPS.length; $('pOff').textContent = pts(-off).toFixed(1) + ' pts';
+    $('ctrl').style.display = asking ? 'none' : 'flex'; $('info').style.display = asking ? 'none' : 'flex';
+  }
+  // ---------------------------------------------------------------- more: history, rules
+  function med(a) { if (!a.length) return NaN; var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.floor(b.length / 2)]; }
+  function history() {
+    var H = HIST.filter(function (h) { return !h.quit; }), n = H.length, s = '<h2>History</h2>';
+    if (n) {
+      var won = H.filter(function (h) { return h.won; }).length, sc = H.map(function (h) { return h.sc; });
+      s += '<div class="card">Beat NASDAQ on <b class="upc">' + won + '</b> of ' + n + ' days (' + (100 * won / n).toFixed(0) + '%). Average ' + money(sc.reduce(function (a, b) { return a + b; }, 0) / n) + ' pts, median ' + money(med(sc)) + '. Jumps a day: median ' + med(H.map(function (h) { return h.jumps; })) + '. Ended on NASDAQ: ' + H.filter(function (h) { return h.end === 'NASDAQ'; }).length + '.</div>';
+    } else s += '<div class="card">No days played to the close yet.</div>';
+    s += '<table><tr><th>Day</th><th>Ended on</th><th>Jumps</th><th>You vs NDX</th></tr>';
+    HIST.slice().reverse().slice(0, 200).forEach(function (h) { s += '<tr><td>' + h.d + '</td><td>' + h.end + (h.quit ? ' (left)' : '') + '</td><td>' + h.jumps + '</td><td class="' + (h.won ? 'upc' : 'dnc') + '"><b>' + money(h.sc) + '</b></td></tr>'; });
+    s += '</table><p style="color:#b9c3d3;font-size:13px">Stored on this phone (trainphone-history).</p>';
+    $('moreBody').innerHTML = s;
+  }
+  function rules() {
+    $('moreBody').innerHTML = '<h2>Rules</h2>' +
+      '<div class="card">Every line is a <b>train track</b>: NASDAQ (white) and the stocks AAPL NVDA MSFT GOOGL AMZN AVGO META TSLA MU GS CAT HD, each in % since 09:31. The end of a line is where that train is now; where the tracks go is unknown. You start on <b>NASDAQ</b>. The day is a real one from the history (the date is shown at the end).</div>' +
+      '<div class="card"><b>Crossings.</b> Minute by minute. When your train crosses another, the game stops: <b>STAY</b> or <b>JUMP</b>. Only a real cross counts: the two lines must have been at least ' + SET.gap + ' NASDAQ points apart since they last met.</div>' +
+      '<div class="card"><b>Jumps cost.</b> Every jump moves all the stock tracks down ' + SET.cost + ' NASDAQ points (leaving NASDAQ: twice). Landing on a stock you move down with it; landing on NASDAQ costs nothing then, but the stocks you may come back to are lower.</div>' +
+      '<div class="card"><b>Score.</b> Your train (the yellow line) minus NASDAQ, in NASDAQ points. At 16:00 above 0 = you beat NASDAQ. <b>On NASDAQ at the close = lost.</b> A jump is made at that minute\'s prices: your train keeps its value.</div>' +
+      '<div class="card"><b>Colours</b> (for red-green colour blindness): strong blue, dark orange, light sky blue and light grey, each solid (AAPL NVDA MSFT GOOGL), dashed (AMZN AVGO META TSLA) or dotted (MU GS CAT HD). NASDAQ white, your path yellow.</div>' +
+      '<div class="card"><b>Speed.</b> − / + : 0.5 to 8 minutes of the day a second. The chart shows the day so far (wider on the laptop: TrainGame.html).</div>';
+  }
+  // ---------------------------------------------------------------- play
+  function playPause() { if (!day || over || asking) return; running = !running; lastT = performance.now(); acc = 0; dirty = true; }
+  function setSpeed(i) { spd = Math.max(0, Math.min(SPEEDS.length - 1, i)); SET.spd = spd; saveSet(); dirty = true; }
+  function loop(ts) {
+    if (running && day && !over && !asking) { acc += (ts - lastT) / 1000 * SPEEDS[spd]; while (acc >= 1) { acc -= 1; if (!step()) { acc = 0; break; } } dirty = true; }
+    lastT = ts;
+    if (dirty) { draw(); side(); dirty = false; }
+    requestAnimationFrame(loop);
+  }
+  $('bNew').onclick = newDay; $('bPlay').onclick = playPause;
+  $('bSlow').onclick = function () { setSpeed(spd - 1); }; $('bFast').onclick = function () { setSpeed(spd + 1); };
+  $('bMore').onclick = function () { running = false; history(); $('more').style.display = 'flex'; };
+  $('bClose').onclick = function () { $('more').style.display = 'none'; setTimeout(fit, 30); };
+  $('bRep').onclick = history; $('bLib').onclick = rules;
+  $('bMenu').onclick = function () { if (day && !over) endDay(true); location.href = 'index.html'; };
+  document.addEventListener('visibilitychange', function () { if (document.hidden) running = false; dirty = true; });
+  window.addEventListener('pagehide', function () { if (day && !over) endDay(true); });
+  $('prompt').textContent = ALL.length ? ALL.length + ' days (' + ALL[0].d + ' - ' + ALL[ALL.length - 1].d + '). Tap New day.' : 'No data: TrainPhoneData.js is missing.';
+  window.TG = { newDay: newDay, answer: answer, step: step, set: SET, st: function () { return { t: t, me: me, jumps: JUMPS.length, asking: asking, over: over, M: M, score: day ? score(t) : 0 }; } };
+  fit(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
