@@ -1,6 +1,6 @@
 // Trading Gym (was Size Gym) offline helper. Raise VERSION when you upload a new index.html so phones pick it up.
-const VERSION = 'sizegym-39';
-const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './daylow.html', './DayLowPhoneData.js', './swarm.html'];
+const VERSION = 'sizegym-41';
+const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './daylow.html', './DayLowPhoneData.js', './swarm.html', './train.html', './TrainPhoneData.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k))))); self.clients.claim(); });
 // online: get the newest version and keep a copy; offline: use the copy

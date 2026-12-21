@@ -55,6 +55,7 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
   <div id="ctrl">
     <button class="btn blue" id="bNew">New day</button>
     <button class="btn" id="bPlay">Play</button>
+    <button class="btn" id="bExit" style="background:#5a4a00;border-color:#ffe14d">EXIT</button>
     <button class="btn small" id="bSlow">−</button>
     <button class="btn small" id="bFast">+</button>
     <button class="btn small" id="bMore">☰</button>
@@ -102,7 +103,8 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
   function pts(pct) { return pct / 100 * base; }
   function money(v) { return (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1); }
   function clock(k) { var s = 9 * 3600 + 31 * 60 + 60 * k, h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h + ':' + (m < 10 ? '0' : '') + m; }
-  function score(k) { return pts(V[k] - shown(0, k)); }
+  var EXK = null, EXSC = 0, STAYSC = 0;                   // 21 Dec 2026: EXIT - the minute you got off, your locked score, and what staying would have given
+  function score(k) { return EXK !== null && k > EXK ? EXSC : pts(V[k] - shown(0, k)); }
   function nextCost() { return SET.cost * (me === 0 ? 2 : 1); }
 
   async function newDay() {
@@ -121,7 +123,7 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
         var b = S[j][0], v = new Float64Array(M); for (var k2 = 0; k2 < M; k2++) v[k2] = 100 * (S[j][k2] / b - 1);
         T.push({ name: nm, v: v, col: COL[nm] || '#c8c8c8' });
       });
-      day = d; t = 0; me = 0; off = 0; OFF = [0]; RIDE = [0]; V = [0]; JUMPS = []; over = false; asking = null;
+      day = d; t = 0; me = 0; off = 0; OFF = [0]; RIDE = [0]; V = [0]; JUMPS = []; over = false; asking = null; EXK = null; EXSC = 0; STAYSC = 0;
       cPct = 100 * SET.cost / base; gPct = 100 * SET.gap / base;
       arm = T.map(function (q, j) { return false; });     // all lines start at 0 %: a train counts once it has been the gap away from yours
       running = true; acc = 0; lastT = performance.now(); dirty = true;
@@ -162,9 +164,10 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
     cross.slice(0, 8).forEach(function (x, q) {
       h += '<button class="jmp" data-j="' + x.j + '" style="' + btnStyle(x.j) + '">JUMP to ' + T[x.j].name + ' <span class="hint" style="color:inherit;opacity:.85">' + (x.up ? 'rising' : 'falling') + '</span>' + sample(x.j) + '</button>';
     });
+    h += '<button data-j="-2" style="background:#5a4a00;border-color:#ffe14d;color:#fff">EXIT now (lock the score)</button>';
     $('askB').innerHTML = h; $('ask').style.display = 'block';
     if (navigator.vibrate) try { navigator.vibrate(35); } catch (e) {}
-    Array.prototype.forEach.call($('askB').querySelectorAll('button'), function (b) { b.onclick = function () { answer(+b.getAttribute('data-j')); }; });
+    Array.prototype.forEach.call($('askB').querySelectorAll('button'), function (b) { b.onclick = function () { var j = +b.getAttribute('data-j'); if (j === -2) exitNow(); else answer(j); }; });
     dirty = true;
   }
   function hideAsk() { $('ask').style.display = 'none'; asking = null; dirty = true; }
@@ -183,17 +186,47 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
     running = true; lastT = performance.now(); acc = 0; dirty = true;
   }
 
+  // EXIT (21 Dec 2026): get off the trains at any moment. Your score vs NASDAQ is locked there; getting off a stock costs the jump
+  // cost once (getting off NASDAQ: you are level with NASDAQ = 0 = lost). The rest of the day is then shown, with a faint dashed line
+  // where your train would have gone if you had stayed on it.
+  function exitNow() {
+    if (!day || over || picking) return;
+    if (asking) hideAsk();
+    EXK = t; EXSC = pts(V[t] - shown(0, t)) - SET.cost;      // 21 Dec 2026 (rule change): getting off always costs the jump cost once, also off NASDAQ
+    STAYSC = me === 0 ? pts(V[t] - shown(0, t)) - SET.cost : pts(V[t] + T[me].v[M - 1] - T[me].v[t] - T[0].v[M - 1]);
+    for (var k = t + 1; k < M; k++) { OFF[k] = off; RIDE[k] = me; V[k] = V[k - 1] + shown(me, k) - shown(me, k - 1); }
+    t = M - 1; endDay(false);
+  }
+  // 21 Dec 2026: days ended on NASDAQ before the rule change were stored as 0 - replay their jumps and score them by the new rule
+  async function rescoreOld() {
+    var todo = HIST.filter(function (h) { return h.end === 'NASDAQ' && !h.quit && !h.exit && h.sc === 0 && !h.v2; }), n = 0;
+    for (var q = 0; q < todo.length; q++) {
+      var h = todo[q], dd = ALL.find(function (x) { return x.d === h.d; }); if (!dd) continue;
+      var all = await decodeDay(dd), names = window.TP_NAMES || [], Mx = dd.m, raw = {};
+      names.forEach(function (nm, j) { if (all[j][0] > 0) raw[nm] = Array.prototype.slice.call(all[j], 0, Mx); });
+      var b = raw.NASDAQ[0], pc = function (nm, k) { return 100 * (raw[nm][k] / raw[nm][0] - 1); }, jm = {};
+      (h.path || []).forEach(function (pp) { var hm = pp[0].split(':'), k = (+hm[0]) * 60 + (+hm[1]) - (9 * 60 + 31); jm[k] = pp[1]; });
+      var cur = 'NASDAQ', V_ = 0, c = SET.cost;
+      for (var k2 = 1; k2 < Mx; k2++) {
+        V_ += pc(cur, k2) - pc(cur, k2 - 1);
+        if (jm[k2] && raw[jm[k2]]) { var to = jm[k2]; if (to !== 'NASDAQ') V_ -= 100 * (cur === 'NASDAQ' ? 2 * c : c) / b; cur = to; }
+      }
+      var sc = (V_ - pc('NASDAQ', Mx - 1)) / 100 * b - (cur === 'NASDAQ' ? c : 0);
+      h.sc = +sc.toFixed(2); h.won = sc > 0; h.v2 = true; n++;
+    }
+    if (n) { saveHist(); console.log('re-scored', n, 'days'); }
+  }
   function endDay(quit) {
     if (over || !day) return;
     over = true; running = false; hideAsk();
-    var sc = me === 0 ? 0 : score(t), won = me !== 0 && sc > 0;
+    var sc = EXK !== null ? EXSC : (me === 0 ? score(t) - SET.cost : score(t)), won = sc > 0;     // ending on NASDAQ: the score you have, minus the jump cost (21 Dec 2026)
     var dt = new Date(day.d + 'T12:00:00Z').toUTCString().slice(0, 16);
     HIST.push({ at: new Date().toISOString(), d: day.d, sc: +sc.toFixed(2), won: won, end: T[me].name, jumps: JUMPS.length, quit: quit,
-                ndx: +pts(T[0].v[t]).toFixed(1), ndxPct: +T[0].v[t].toFixed(3), moved: +pts(-off).toFixed(2), upTo: clock(t),
+                ndx: +pts(T[0].v[t]).toFixed(1), exit: EXK !== null ? clock(EXK) : null, stay: EXK !== null ? +STAYSC.toFixed(1) : null, ndxPct: +T[0].v[t].toFixed(3), moved: +pts(-off).toFixed(2), upTo: clock(t),
                 path: JUMPS.map(function (x) { return [clock(x.k), x.to, +x.sc.toFixed(1)]; }) });
     saveHist();
     $('prompt').className = won ? 'end' : 'bad';
-    $('prompt').textContent = (quit ? 'Day left at ' + clock(t) + ' - ' : 'Day over - ') + dt + ': ' + (me === 0 ? 'you ended ON NASDAQ - lost.' : (won ? 'YOU BEAT NASDAQ by ' : 'NASDAQ beat you by ') + Math.abs(sc).toFixed(1) + ' pts on ' + T[me].name + '.') +
+    $('prompt').textContent = (quit ? 'Day left at ' + clock(t) + ' - ' : 'Day over - ') + dt + ': ' + (EXK !== null ? 'EXIT ' + clock(EXK) + ' off ' + T[me].name + ': ' + money(sc) + ' pts (staying on: ' + money(STAYSC) + ').' : me === 0 ? 'you ended on NASDAQ: your score minus ' + SET.cost.toFixed(1) + ' = ' + money(sc) + ' pts' + (won ? ' - you beat NASDAQ.' : ' - lost.') : (won ? 'YOU BEAT NASDAQ by ' : 'NASDAQ beat you by ') + Math.abs(sc).toFixed(1) + ' pts on ' + T[me].name + '.') +
                               ' ' + JUMPS.length + ' jumps.';
     dirty = true;
   }
@@ -229,11 +262,19 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
       ctx.stroke(); ctx.globalAlpha = 1; ctx.shadowBlur = 0; ctx.setLineDash([]);
     }
     ctx.strokeStyle = '#000000'; ctx.lineWidth = 2.2 + 3; ctx.globalAlpha = 0.85; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath();   // a dark edge so the yellow path stands clear of the lines next to it
-    for (k = 0; k <= t; k++) { if (k === 0) ctx.moveTo(X(k), Y(V[k])); else ctx.lineTo(X(k), Y(V[k])); }
+    var kE = EXK !== null ? EXK : t;
+    for (k = 0; k <= kE; k++) { if (k === 0) ctx.moveTo(X(k), Y(V[k])); else ctx.lineTo(X(k), Y(V[k])); }
     ctx.stroke();
     ctx.strokeStyle = C.me; ctx.lineWidth = 2.2; ctx.globalAlpha = 1;   /* 21 Dec 2026: your path as thick as NASDAQ */ ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath();
-    for (k = 0; k <= t; k++) { var yy = Y(V[k]); if (k === 0) ctx.moveTo(X(k), yy); else ctx.lineTo(X(k), yy); }
-    ctx.stroke(); ctx.globalAlpha = 1;
+    for (k = 0; k <= kE; k++) { var yy = Y(V[k]); if (k === 0) ctx.moveTo(X(k), yy); else ctx.lineTo(X(k), yy); }
+    ctx.stroke();
+    if (EXK !== null) {                                       // after EXIT: where your train would have gone (faint, dashed) and the exit mark
+      ctx.save(); ctx.globalAlpha = 0.45; ctx.setLineDash([4, 5]); ctx.lineWidth = 1.6; ctx.beginPath();
+      for (k = EXK; k <= t; k++) { if (k === EXK) ctx.moveTo(X(k), Y(V[k])); else ctx.lineTo(X(k), Y(V[k])); }
+      ctx.stroke(); ctx.restore();
+      var xe = X(EXK), ye = Y(V[EXK]); ctx.fillStyle = C.me; ctx.beginPath(); ctx.moveTo(xe, ye - 9); ctx.lineTo(xe + 9, ye); ctx.lineTo(xe, ye + 9); ctx.lineTo(xe - 9, ye); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillStyle = C.me; ctx.fillText('EXIT ' + clock(EXK), xe, ye - 11);
+    } ctx.globalAlpha = 1;
     ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
     JUMPS.forEach(function (jp, q) {
       var xj = X(jp.k), yj = Y(V[jp.k]), ti = T.findIndex(function (z) { return z.name === jp.to; });
@@ -264,7 +305,7 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
     var sc = score(t);
     $('sScore').textContent = money(sc); $('sScore').className = 'sc ' + (sc > 0 ? 'upc' : sc < 0 ? 'dnc' : '');
     $('sTime').textContent = clock(t) + ' · ' + SPEEDS[spd] + ' min/s';
-    $('pOn').textContent = T[me].name; $('pOn').style.color = me === 0 ? '#fff' : C.me;
+    $('pOn').textContent = EXK !== null ? 'off at ' + clock(EXK) + ' (' + T[me].name + ')' : T[me].name; $('pOn').style.color = me === 0 ? '#fff' : C.me;
     $('pJ').textContent = JUMPS.length; $('pOff').textContent = pts(-off).toFixed(1) + ' pts';
     $('ctrl').style.display = asking ? 'none' : 'flex'; $('info').style.display = asking ? 'none' : 'flex';
   }
@@ -276,8 +317,8 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
       var won = H.filter(function (h) { return h.won; }).length, sc = H.map(function (h) { return h.sc; });
       s += '<div class="card">Beat NASDAQ on <b class="upc">' + won + '</b> of ' + n + ' days (' + (100 * won / n).toFixed(0) + '%). Average ' + money(sc.reduce(function (a, b) { return a + b; }, 0) / n) + ' pts, median ' + money(med(sc)) + '. Jumps a day: median ' + med(H.map(function (h) { return h.jumps; })) + '. Ended on NASDAQ: ' + H.filter(function (h) { return h.end === 'NASDAQ'; }).length + '.</div>';
     } else s += '<div class="card">No days played to the close yet.</div>';
-    s += '<table><tr><th>Day</th><th>Ended on</th><th>Jumps</th><th>You vs NDX</th></tr>';
-    HIST.slice().reverse().slice(0, 200).forEach(function (h) { s += '<tr><td>' + h.d + '</td><td>' + h.end + (h.quit ? ' (left)' : '') + '</td><td>' + h.jumps + '</td><td class="' + (h.won ? 'upc' : 'dnc') + '"><b>' + money(h.sc) + '</b></td></tr>'; });
+    s += '<table><tr><th>Day</th><th>Ended on</th><th>Jumps</th><th>Exit</th><th>You vs NDX</th></tr>';
+    HIST.slice().reverse().slice(0, 200).forEach(function (h) { s += '<tr><td>' + h.d + '</td><td>' + h.end + (h.quit ? ' (left)' : '') + '</td><td>' + h.jumps + '</td><td>' + (h.exit || '-') + '</td><td class="' + (h.won ? 'upc' : 'dnc') + '"><b>' + money(h.sc) + '</b></td></tr>'; });
     s += '</table><p style="color:#b9c3d3;font-size:13px">Stored on this phone (trainphone-history).</p>';
     $('moreBody').innerHTML = s;
   }
@@ -286,7 +327,8 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
       '<div class="card">Every line is a <b>train track</b>: NASDAQ (white) and the stocks AAPL NVDA MSFT GOOGL AMZN AVGO META TSLA MU GS CAT HD, each in % since 09:31. The end of a line is where that train is now; where the tracks go is unknown. You start on <b>NASDAQ</b>. The day is a real one from the history (the date is shown at the end).</div>' +
       '<div class="card"><b>Crossings.</b> Minute by minute. When your train crosses another, the game stops: <b>STAY</b> or <b>JUMP</b>. Only a real cross counts: the two lines must have been at least ' + SET.gap + ' NASDAQ points apart since they last met.</div>' +
       '<div class="card"><b>Jumps cost.</b> Every jump moves all the stock tracks down ' + SET.cost + ' NASDAQ points (leaving NASDAQ: twice). Landing on a stock you move down with it; landing on NASDAQ costs nothing then, but the stocks you may come back to are lower.</div>' +
-      '<div class="card"><b>Score.</b> Your train (the yellow line) minus NASDAQ, in NASDAQ points. At 16:00 above 0 = you beat NASDAQ. <b>On NASDAQ at the close = lost.</b> A jump is made at that minute\'s prices: your train keeps its value.</div>' +
+      '<div class="card"><b>Score.</b> Your train (the yellow line) minus NASDAQ, in NASDAQ points. At 16:00 above 0 = you beat NASDAQ. <b>On NASDAQ at the close: your score minus the jump cost.</b> A jump is made at that minute\'s prices: your train keeps its value.</div>' +
+      '<div class="card"><b>EXIT</b> (any time): your score vs NASDAQ is locked at that minute. Getting off a stock costs the jump cost once; getting off NASDAQ: your score minus the jump cost. The rest of the day is shown, with a faint dashed line where your train would have gone.</div>' +
       '<div class="card"><b>Colours</b> (for red-green colour blindness): strong blue, dark orange, light sky blue and light grey, each solid (AAPL NVDA MSFT GOOGL), dashed (AMZN AVGO META TSLA) or dotted (MU GS CAT HD). NASDAQ white, your path yellow.</div>' +
       '<div class="card"><b>Speed.</b> − / + : 0.5 to 8 minutes of the day a second. The chart shows the day so far (wider on the laptop: TrainGame.html).</div>';
   }
@@ -299,7 +341,7 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
     if (dirty) { draw(); side(); dirty = false; }
     requestAnimationFrame(loop);
   }
-  $('bNew').onclick = newDay; $('bPlay').onclick = playPause;
+  $('bNew').onclick = newDay; $('bPlay').onclick = playPause; $('bExit').onclick = exitNow;
   $('bSlow').onclick = function () { setSpeed(spd - 1); }; $('bFast').onclick = function () { setSpeed(spd + 1); };
   $('bMore').onclick = function () { running = false; history(); $('more').style.display = 'flex'; };
   $('bClose').onclick = function () { $('more').style.display = 'none'; setTimeout(fit, 30); };
@@ -309,7 +351,7 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
   window.addEventListener('pagehide', function () { if (day && !over) endDay(true); });
   $('prompt').textContent = ALL.length ? ALL.length + ' days (' + ALL[0].d + ' - ' + ALL[ALL.length - 1].d + '). Tap New day.' : 'No data: TrainPhoneData.js is missing.';
   window.TG = { newDay: newDay, answer: answer, step: step, set: SET, st: function () { return { t: t, me: me, jumps: JUMPS.length, asking: asking, over: over, M: M, score: day ? score(t) : 0 }; } };
-  fit(); requestAnimationFrame(loop);
+  fit(); requestAnimationFrame(loop); rescoreOld().catch(function () {});
 })();
 </script>
 </body>
