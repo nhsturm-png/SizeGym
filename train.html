@@ -50,6 +50,7 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
 @media (max-width:350px){ #ctrl{gap:4px} #ctrl .btn{font-size:14px} #ctrl .btn.small{flex-basis:38px} }
 #askB{display:grid;grid-template-columns:1fr 1fr;gap:6px} #askB button{grid-column:1 / -1;margin:0;padding:10px}
 #askB button.half{grid-column:auto;font-size:16px;padding:8px}
+.rpb{min-width:34px;height:34px;font-size:17px;background:#123a66;color:#fff;border:1px solid #7dbcff;border-radius:8px;padding:0} table{font-size:12.5px}
 </style>
 </head>
 <body>
@@ -114,14 +115,21 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
   function score(k) { return EXK !== null && k > EXK ? EXSC : pts(V[k] - shown(0, k)); }
   function nextCost() { return SET.cost * (me === 0 ? 2 : 1); }
 
-  async function newDay() {
+  var RP = null, AGAIN = false;                            // 22 Dec 2026: RP = the day being replayed (rpMake), AGAIN = a day played once more
+  async function newDay(ev, date, rp) {
     if (picking) return;
     if (day && !over) endDay(true);
     picking = true; running = false; $('prompt').className = ''; $('prompt').textContent = 'Finding a day ...'; hideAsk();
     try {
+      var d = null;
+      if (date) {
+        d = ALL.find(function (x) { return x.d === date; });
+        if (!d) { $('prompt').className = 'bad'; $('prompt').textContent = 'The prices of ' + date + ' are not in the data files, so this day cannot be replayed.'; return; }
+      } else {
       var used = lsGet('trainphone-used', {}), free = ALL.filter(function (d) { return !used[d.d]; });
       if (!free.length) { used = {}; free = ALL.slice(); }
-      var d = free[Math.floor(Math.random() * free.length)]; used[d.d] = 1; lsSet('trainphone-used', used);
+      d = free[Math.floor(Math.random() * free.length)]; used[d.d] = 1; lsSet('trainphone-used', used);
+      }
       var all = await decodeDay(d), names = (window.TP_NAMES || []).slice(1), S = all.slice(1);
       M = d.m; var nd = all[0]; base = nd[0];
       T = [{ name: 'NASDAQ', v: nd.map(function (x) { return 100 * (x / base - 1); }), col: '#ffffff' }];
@@ -130,15 +138,19 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
         var b = S[j][0], v = new Float64Array(M); for (var k2 = 0; k2 < M; k2++) v[k2] = 100 * (S[j][k2] / b - 1);
         T.push({ name: nm, v: v, col: COL[nm] || '#c8c8c8' });
       });
+      RP = rp || null; AGAIN = !!date && !rp;
       day = d; t = 0; me = 0; off = 0; OFF = [0]; RIDE = [0]; V = [0]; JUMPS = []; over = false; asking = null; EXK = null; EXSC = 0; STAYSC = 0;
       cPct = 100 * SET.cost / base; gPct = 100 * SET.gap / base;
       arm = T.map(function (q, j) { return false; });     // all lines start at 0 %: a train counts once it has been the gap away from yours
       running = true; acc = 0; lastT = performance.now(); dirty = true;
       $('prompt').className = 'go'; $('prompt').textContent = 'You are on NASDAQ. ' + (T.length - 1) + ' stock trains. Beat NASDAQ.';
+      if (RP) rpStart();
+      else if (AGAIN) $('prompt').textContent = 'Playing ' + new Date(date + 'T12:00:00Z').toUTCString().slice(0, 16) + ' AGAIN: stored as \'again\', not counted in your averages. You are on NASDAQ.';
     } finally { picking = false; }
   }
 
   function step() {                                      // one minute on
+    if (RP) return rpStep();
     if (over || asking) return false;
     if (t >= M - 1) { endDay(false); return false; }
     t++; OFF[t] = off; RIDE[t] = me; V[t] = V[t - 1] + shown(me, t) - shown(me, t - 1);
@@ -198,7 +210,7 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
   // cost once (getting off NASDAQ: you are level with NASDAQ = 0 = lost). The rest of the day is then shown, with a faint dashed line
   // where your train would have gone if you had stayed on it.
   function exitNow() {
-    if (!day || over || picking) return;
+    if (!day || over || picking || RP) return;            // (no EXIT in a replay: it shows what you did)
     if (asking) hideAsk();
     EXK = t; EXSC = pts(V[t] - shown(0, t)) - SET.cost;      // 21 Dec 2026 (rule change): getting off always costs the jump cost once, also off NASDAQ
     STAYSC = me === 0 ? pts(V[t] - shown(0, t)) - SET.cost : pts(V[t] + T[me].v[M - 1] - T[me].v[t] - T[0].v[M - 1]);
@@ -226,10 +238,11 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
   }
   function endDay(quit) {
     if (over || !day) return;
+    if (RP) { over = true; running = false; return; }      // a replay is never stored
     over = true; running = false; hideAsk();
     var sc = EXK !== null ? EXSC : (me === 0 ? score(t) - SET.cost : score(t)), won = sc > 0;     // ending on NASDAQ: the score you have, minus the jump cost (21 Dec 2026)
     var dt = new Date(day.d + 'T12:00:00Z').toUTCString().slice(0, 16);
-    HIST.push({ at: new Date().toISOString(), d: day.d, sc: +sc.toFixed(2), won: won, end: T[me].name, jumps: JUMPS.length, quit: quit,
+    HIST.push({ at: new Date().toISOString(), d: day.d, sc: +sc.toFixed(2), won: won, end: T[me].name, jumps: JUMPS.length, quit: quit, again: AGAIN || undefined, cost: SET.cost, gap: SET.gap,
                 ndx: +pts(T[0].v[t]).toFixed(1), exit: EXK !== null ? clock(EXK) : null, stay: EXK !== null ? +STAYSC.toFixed(1) : null, ndxPct: +T[0].v[t].toFixed(3), moved: +pts(-off).toFixed(2), upTo: clock(t),
                 path: JUMPS.map(function (x) { return [clock(x.k), x.to, +x.sc.toFixed(1)]; }) });
     saveHist();
@@ -309,7 +322,7 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
     ctx.globalAlpha = 1;
   }
   function side() {
-    $('bPlay').textContent = running ? 'Pause' : 'Play';
+    $('bPlay').textContent = running ? 'Pause' : 'Play'; $('bExit').textContent = RP ? 'Next jump' : 'EXIT';
     $('bSlow').disabled = spd === 0; $('bFast').disabled = spd === SPEEDS.length - 1;
     if (!day) return;
     var sc = score(t);
@@ -322,13 +335,14 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
   // ---------------------------------------------------------------- more: history, rules
   function med(a) { if (!a.length) return NaN; var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.floor(b.length / 2)]; }
   function history() {
-    var H = HIST.filter(function (h) { return !h.quit; }), n = H.length, s = '<h2>History</h2>';
+    var H = HIST.filter(function (h) { return !h.quit && !h.again; }), n = H.length, s = '<h2>History</h2>';
     if (n) {
       var won = H.filter(function (h) { return h.won; }).length, sc = H.map(function (h) { return h.sc; });
       s += '<div class="card">Beat NASDAQ on <b class="upc">' + won + '</b> of ' + n + ' days (' + (100 * won / n).toFixed(0) + '%). Average ' + money(sc.reduce(function (a, b) { return a + b; }, 0) / n) + ' pts, median ' + money(med(sc)) + '. Jumps a day: median ' + med(H.map(function (h) { return h.jumps; })) + '. Ended on NASDAQ: ' + H.filter(function (h) { return h.end === 'NASDAQ'; }).length + '.</div>';
     } else s += '<div class="card">No days played to the close yet.</div>';
-    s += '<table><tr><th>Day</th><th>Ended on</th><th>Jumps</th><th>Exit</th><th>You vs NDX</th></tr>';
-    HIST.slice().reverse().slice(0, 200).forEach(function (h) { s += '<tr><td>' + h.d + '</td><td>' + h.end + (h.quit ? ' (left)' : '') + '</td><td>' + h.jumps + '</td><td>' + (h.exit || '-') + '</td><td class="' + (h.won ? 'upc' : 'dnc') + '"><b>' + money(h.sc) + '</b></td></tr>'; });
+    s += '<table><tr><th>Day</th><th>Ended on</th><th>Jumps</th><th>Exit</th><th>You vs NDX</th><th></th></tr>';
+    s = s.replace('<table>', '<p style="font-size:13px;color:#b9c3d3;margin:6px 0">&#9654; = watch the day again with your jumps, &#8635; = play it again (marked *, not counted in the averages).</p><table>');
+    HIST.slice().reverse().slice(0, 500).forEach(function (h, q) { s += '<tr><td>' + h.d + (h.again ? ' *' : '') + '</td><td>' + h.end + (h.quit ? ' (left)' : '') + '</td><td>' + h.jumps + '</td><td>' + (h.exit || '-') + '</td><td class="' + (h.won ? 'upc' : 'dnc') + '"><b>' + money(h.sc) + '</b></td><td style="white-space:nowrap">' + rpBtns('me', HIST.length - 1 - q) + '</td></tr>'; });
     s += '</table><p style="color:#b9c3d3;font-size:13px">Stored on this phone (trainphone-history).</p>';
     $('moreBody').innerHTML = s;
   }
@@ -340,10 +354,73 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
       '<div class="card"><b>Score.</b> Your train (the yellow line) minus NASDAQ, in NASDAQ points. At 16:00 above 0 = you beat NASDAQ. <b>On NASDAQ at the close: your score minus the jump cost.</b> A jump is made at that minute\'s prices: your train keeps its value.</div>' +
       '<div class="card"><b>EXIT</b> (any time): your score vs NASDAQ is locked at that minute. Getting off a stock costs the jump cost once; getting off NASDAQ: your score minus the jump cost. The rest of the day is shown, with a faint dashed line where your train would have gone.</div>' +
       '<div class="card"><b>Colours</b> (for red-green colour blindness): strong blue, dark orange, light sky blue and light grey, each solid (AAPL NVDA MSFT GOOGL), dashed (AMZN AVGO META TSLA) or dotted (MU GS CAT HD). NASDAQ white, your path yellow.</div>' +
+      '<div class="card"><b>Replay</b> (History): &#9654; runs a day you played again with your own jumps and EXIT; <b>Next jump</b> goes straight to the next one; nothing is stored. &#8635; = play the same day again: stored with a *, not counted in the averages.</div>' +
       '<div class="card"><b>Speed.</b> − / + : 0.5 to 8 minutes of the day a second. The chart shows the day so far (wider on the laptop: TrainGame.html).</div>';
   }
+
+  // ================================================================ REPLAY (22 Dec 2026)
+  // Watch a day you played again, minute by minute, with your own jumps and your EXIT (nothing is stored), or play the same day once more
+  // (stored, marked 'again', and left out of the averages: you may remember the day). A day is rebuilt from the prices, the times of your
+  // jumps and the jump cost of that day (stored from 22 Dec 2026; for older days worked out from how far the tracks had moved down).
+  function kOf(c) { var a = c.split(':'); return (+a[0]) * 60 + (+a[1]) - 571; }
+  function jc() { return RP ? RP.cost : SET.cost; }
+  function rpMake(h, sw) {
+    var J = {}, u = 0, cur = 'NASDAQ';
+    (h.path || []).forEach(function (p) { J[kOf(p[0])] = p[1]; u += cur === 'NASDAQ' ? 2 : 1; cur = p[1]; });
+    return { h: h, sw: !!sw, J: J, cost: h.cost !== undefined ? h.cost : u && h.moved ? Math.round(100 * h.moved / u) / 100 : SET.cost,
+             exit: h.exit ? kOf(h.exit) : null, left: h.quit ? kOf(h.upTo) : null };
+  }
+  function rpDate() { return new Date(RP.h.d + 'T12:00:00Z').toUTCString().slice(0, 16); }
+  function rpFill(k0) { for (var k = k0 + 1; k < M; k++) { OFF[k] = off; RIDE[k] = me; V[k] = V[k - 1] + shown(me, k) - shown(me, k - 1); } t = M - 1; }
+  function rpFinish() {                                    // the end of a replayed day: EXIT, left early, or 16:00
+    if (EXK === null && RP.exit !== null && t === RP.exit) {
+      
+      EXK = t; EXSC = pts(V[t] - shown(0, t)) - RP.cost; rpFill(t);
+    }
+    over = true; running = false; dirty = true; rpMsg();
+  }
+  function rpStep() {                                      // one minute on, with your own jumps
+    if (over) return false;
+    if (t >= M - 1 || (t === 0 && (RP.exit === 0 || RP.left === 0))) { rpFinish(); return false; }
+    t++; OFF[t] = off; RIDE[t] = me; V[t] = V[t - 1] + shown(me, t) - shown(me, t - 1);
+    var to = RP.J[t], j = to ? T.findIndex(function (q) { return q.name === to; }) : -1;
+    if (j >= 0 && j !== me) {
+      var from = me, c = RP.cost * (from === 0 ? 2 : 1);
+      off -= 100 * c / base; OFF[t] = off; me = j; RIDE[t] = me;
+      if (j !== 0) V[t] -= 100 * c / base;
+      JUMPS.push({ k: t, from: T[from].name, to: T[j].name, cost: j !== 0 ? c : 0, sc: score(t) });
+      $('prompt').className = 'go'; $('prompt').textContent = 'REPLAY ' + clock(t) + ': jump ' + JUMPS.length + ', ' + T[from].name + ' to ' + T[j].name + ', score ' + money(score(t)) + ' pts.';
+    }
+    if (RP.exit === t || RP.left === t || t >= M - 1) { rpFinish(); return false; }
+    return true;
+  }
+  function rpGoto(k) {                                     // rebuild the day up to minute k
+    t = 0; me = 0; off = 0; OFF = [0]; RIDE = [0]; V = [0]; JUMPS = []; over = false; asking = null; EXK = null; EXSC = 0; STAYSC = 0;  rpStart();
+    while (t < k && rpStep()) {}
+    dirty = true;
+  }
+  function rpStart() { $('prompt').className = 'go'; $('prompt').textContent = 'REPLAY of ' + rpDate() + '. Next jump, or tap New day to go back to playing.'; }
+  function rpJump(dir) {                                   // to your next / previous jump (or the EXIT / the end)
+    if (!RP || !day || picking) return;
+    var ks = Object.keys(RP.J).map(Number); if (RP.exit !== null) ks.push(RP.exit); if (RP.left !== null) ks.push(RP.left); ks.push(M - 1);
+    var cur = over ? (EXK !== null ? EXK : t) : t, go = dir > 0 ? Infinity : 0;
+    ks.forEach(function (k) { if (dir > 0 && k > cur) go = Math.min(go, k); if (dir < 0 && k < cur) go = Math.max(go, k); });
+    running = false; acc = 0; if (go < Infinity) rpGoto(go);
+  }
+  function rpMsg() {
+    var h = RP.h; 
+    $('prompt').className = h.sc > 0 ? 'end' : 'bad';
+    $('prompt').textContent = 'REPLAY of ' + rpDate() + ': ' + (h.quit ? 'left at ' + h.upTo : h.exit ? 'EXIT ' + h.exit + ' off ' + h.end : 'ended on ' + h.end) + ', ' + money(h.sc) + ' pts, ' + h.jumps + ' jumps' + (h.exit ? ' (staying on: ' + money(h.stay) + ')' : '') + '. Play = from the start.';
+  }
+  function rpOpen(h, sw, again) {  $('more').style.display = 'none'; newDay(null, h.d, again ? null : rpMake(h, sw)); }
+  function rpBtns(kind, i) { return '<button class="rpb" title="Watch this day again" data-rp="' + kind + '" data-i="' + i + '">&#9654;</button> <button class="rpb" title="Play this day again" data-rp="' + kind + '" data-i="' + i + '" data-again="1">&#8635;</button>'; }
+  $('moreBody').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-rp]') : null; if (!b) return;
+    var sw = b.getAttribute('data-rp') === 'sw', h = (HIST)[+b.getAttribute('data-i')]; if (h) { b.blur(); rpOpen(h, sw, b.hasAttribute('data-again')); }
+  });
+
   // ---------------------------------------------------------------- play
-  function playPause() { if (!day || over || asking) return; running = !running; lastT = performance.now(); acc = 0; dirty = true; }
+  function playPause() { if (RP && over && day && !picking) { rpGoto(0); running = true; lastT = performance.now(); acc = 0; return; } if (!day || over || asking) return; running = !running; lastT = performance.now(); acc = 0; dirty = true; }
   function setSpeed(i) { spd = Math.max(0, Math.min(SPEEDS.length - 1, i)); SET.spd = spd; saveSet(); dirty = true; }
   function loop(ts) {
     if (running && day && !over && !asking) { acc += (ts - lastT) / 1000 * SPEEDS[spd]; while (acc >= 1) { acc -= 1; if (!step()) { acc = 0; break; } } dirty = true; }
@@ -351,7 +428,7 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
     if (dirty) { draw(); side(); dirty = false; }
     requestAnimationFrame(loop);
   }
-  $('bNew').onclick = newDay; $('bPlay').onclick = playPause; $('bExit').onclick = exitNow;
+  $('bNew').onclick = newDay; $('bPlay').onclick = playPause; $('bExit').onclick = function () { if (RP) rpJump(1); else exitNow(); };
   $('bSlow').onclick = function () { setSpeed(spd - 1); }; $('bFast').onclick = function () { setSpeed(spd + 1); };
   $('bMore').onclick = function () { running = false; history(); $('more').style.display = 'flex'; };
   $('bClose').onclick = function () { $('more').style.display = 'none'; setTimeout(fit, 30); };
@@ -360,7 +437,7 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
   document.addEventListener('visibilitychange', function () { if (document.hidden) running = false; dirty = true; });
   window.addEventListener('pagehide', function () { if (day && !over) endDay(true); });
   $('prompt').textContent = ALL.length ? ALL.length + ' days (' + ALL[0].d + ' - ' + ALL[ALL.length - 1].d + '). Tap New day.' : 'No data: TrainPhoneData.js is missing.';
-  window.TG = { newDay: newDay, answer: answer, step: step, set: SET, st: function () { return { t: t, me: me, jumps: JUMPS.length, asking: asking, over: over, M: M, score: day ? score(t) : 0 }; } };
+  window.TG = { rp: function () { return RP; }, hist: function () { return HIST; },  newDay: newDay, answer: answer, step: step, set: SET, st: function () { return { t: t, me: me, jumps: JUMPS.length, asking: asking, over: over, M: M, score: day ? score(t) : 0 }; } };
   fit(); requestAnimationFrame(loop); rescoreOld().catch(function () {});
 })();
 </script>
