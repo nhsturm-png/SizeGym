@@ -33,7 +33,7 @@ body{touch-action:manipulation;user-select:none;-webkit-user-select:none}
 #ctrl{display:flex;gap:6px}
 .btn{flex:1;border:1px solid #556;border-radius:12px;font-size:17px;font-weight:800;padding:13px 4px;background:#2b2b38;color:#fff}
 .btn.blue{background:#123a66;border-color:#7dbcff} .btn.small{flex:0 0 52px}
-#ask{display:none;background:var(--panel);border:2px solid var(--cy);border-radius:12px;padding:8px 10px;max-height:46vh;overflow-y:auto}
+#ask{display:none;background:var(--panel);border:2px solid var(--cy);border-radius:12px;padding:8px 10px;max-height:66%;flex:0 0 auto;overflow-y:auto}
 #ask h3{margin:0 0 2px;font-size:16px} #ask .sm{font-size:13px;color:var(--dim);margin-bottom:6px}
 #ask button{display:block;width:100%;text-align:left;font-size:18px;font-weight:800;margin:6px 0;padding:12px 12px;border-radius:10px;color:#fff;border:2px solid #9a9aa8;background:#2b2b38}
 #ask button.jmp{background:#123a66}
@@ -43,6 +43,13 @@ body{touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .ovl h2{margin:12px 0 6px;font-size:20px} .ovl h3{color:#9ccaff;margin:14px 0 4px;font-size:16px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px}
 table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums} td,th{border-bottom:1px solid #2c3648;padding:3px 4px;text-align:right} td:first-child,th:first-child{text-align:left}
+/* 22 Dec 2026: as the installed app the page runs under Android's navigation bar and the phone reports no room for it: keep room (as in Day low breaks / Swarm) */
+@media (display-mode: standalone), (display-mode: fullscreen){ #app{padding-bottom:max(env(safe-area-inset-bottom), 58px)} .ovl{padding-bottom:max(env(safe-area-inset-bottom), 58px)} }
+/* 22 Dec 2026: narrow phones - the bottom row shrinks to fit; several crossings at once: the JUMP buttons two in a row */
+#ctrl .btn{min-width:0;padding-left:2px;padding-right:2px} #ctrl .btn.small{flex:0 1 46px}
+@media (max-width:350px){ #ctrl{gap:4px} #ctrl .btn{font-size:14px} #ctrl .btn.small{flex-basis:38px} }
+#askB{display:grid;grid-template-columns:1fr 1fr;gap:6px} #askB button{grid-column:1 / -1;margin:0;padding:10px}
+#askB button.half{grid-column:auto;font-size:16px;padding:8px}
 </style>
 </head>
 <body>
@@ -161,8 +168,9 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
     $('askT').textContent = clock(t) + ' - your train ' + T[me].name + ' crosses ' + cross.map(function (x) { return T[x.j].name; }).join(', ');
     $('askS').innerHTML = 'You vs NASDAQ now: <b class="' + (score(t) >= 0 ? 'upc' : 'dnc') + '">' + money(score(t)) + ' pts</b>. Jump cost ' + c.toFixed(1) + ' pts onto a stock' + (me === 0 ? ' (leaving NASDAQ: twice)' : ', 0 onto NASDAQ') + '.';
     var h = '<button class="stay" data-j="-1" style="' + btnStyle(me) + '">STAY on ' + T[me].name + sample(me) + '</button>';
+    var nx = Math.min(8, cross.length);
     cross.slice(0, 8).forEach(function (x, q) {
-      h += '<button class="jmp" data-j="' + x.j + '" style="' + btnStyle(x.j) + '">JUMP to ' + T[x.j].name + ' <span class="hint" style="color:inherit;opacity:.85">' + (x.up ? 'rising' : 'falling') + '</span>' + sample(x.j) + '</button>';
+      h += '<button class="jmp' + (nx > 1 && !(nx % 2 && q === nx - 1) ? ' half' : '') + '" data-j="' + x.j + '" style="' + btnStyle(x.j) + '">JUMP to ' + T[x.j].name + ' <span class="hint" style="color:inherit;opacity:.85">' + (x.up ? 'rising' : 'falling') + '</span>' + sample(x.j) + '</button>';
     });
     h += '<button data-j="-2" style="background:#5a4a00;border-color:#ffe14d;color:#fff">EXIT now (lock the score)</button>';
     $('askB').innerHTML = h; $('ask').style.display = 'block';
@@ -235,6 +243,8 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
   var cv = $('cv'), ctx = cv.getContext('2d'), Wd = 0, Ht = 0;
   function fit() { var r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); ctx.setTransform(d, 0, 0, d, 0, 0); Wd = r.width; Ht = r.height; dirty = true; }
   window.addEventListener('resize', function () { setTimeout(fit, 60); });
+  // 22 Dec 2026: the crossing box makes the chart smaller - redraw it at its new size (it was squashed before)
+  if (window.ResizeObserver) new ResizeObserver(function () { var r = $('cvWrap').getBoundingClientRect(); if (Math.abs(r.width - 2 - Wd) > 1 || Math.abs(r.height - 2 - Ht) > 1) { fit(); draw(); } }).observe($('cvWrap'));
   function niceStep(span, n) { var raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p; return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p; }
   function draw() {
     ctx.fillStyle = C.bg; ctx.fillRect(0, 0, Wd, Ht);

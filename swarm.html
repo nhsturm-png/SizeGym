@@ -44,6 +44,9 @@ table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:ta
 td,th{border-bottom:1px solid var(--line);padding:4px 5px;text-align:right} th{color:#fff} td:first-child,th:first-child{text-align:left}
 #lock{position:fixed;inset:0;background:rgba(8,10,16,.96);z-index:8;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;gap:12px;font-size:17px}
 #lock b{font-size:44px}
+/* 22 Dec 2026: the bottom row shrinks to fit a narrow phone */
+.ctl .btn{min-width:0;flex:1 1 auto} @media (max-width:380px){ .ctl{gap:4px} .ctl .btn{font-size:13px;letter-spacing:0;padding:10px 0} }
+@media (max-width:350px){ .ctl .btn{font-size:11.5px} }
 #toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);padding:8px 14px;border-radius:10px;font-weight:700;display:none;z-index:7;border:1px solid var(--line);max-width:92%;text-align:center;color:#fff}
 </style>
 </head>

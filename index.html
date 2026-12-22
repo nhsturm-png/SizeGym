@@ -144,6 +144,22 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
 .spbtn{background:var(--panel2);color:var(--txt);border:1px solid var(--dim);border-radius:8px;padding:8px 14px;font-size:18px;font-weight:800;cursor:pointer}
 .pace{background:var(--panel2);color:var(--txt);border:1px solid var(--dim);border-radius:8px;padding:7px 9px;margin-top:6px;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap}
 .hide{display:none!important}
+/* 22 Dec 2026: as the installed app the page runs under Android's navigation bar and the phone reports no room for it: keep room (as in Day low breaks / Swarm) */
+@media (display-mode: standalone), (display-mode: fullscreen){ .screen{padding-bottom:max(env(safe-area-inset-bottom), 58px)} }
+/* 22 Dec 2026: PHONE MENU. Two buttons a row, names only, so the exercises fit the screen; "What is each exercise?" shows the texts. Laptop unchanged. */
+#bTexts{display:none}
+@media (max-width:600px){
+  .screen{overflow-y:auto} .screen canvas, #sEN canvas, #sSP canvas{min-height:70px}   /* the charts give way first, so the buttons stay on the screen */
+  #sMenu .scroll{display:grid;grid-template-columns:1fr 1fr;gap:6px;align-content:start;grid-auto-rows:max-content}
+  #sMenu .scroll > *{grid-column:1 / -1;margin:0;min-width:0}
+  #sMenu .scroll > .mbtn{grid-column:auto;padding:8px 10px;font-size:16px;min-height:42px;line-height:1.15}
+  #sMenu .scroll > #bTexts{display:block;grid-column:1 / -1;text-align:center;min-height:0;font-size:15px;color:var(--dim)}
+  #sMenu .scroll:not(.texts) > .mbtn span, #sMenu .scroll:not(.texts) > .intro{display:none}
+  #sMenu .scroll.texts > .mbtn{grid-column:1 / -1}
+  #sMenu h1{font-size:22px;margin:6px 0 0} #sMenu .card{padding:5px 12px} #sMenu .card.row > span:first-child{line-height:1.2} #lockBox{font-size:14px!important}
+  #sMenu .row .mbtn{margin:0;padding:10px 4px;font-size:15px}
+}
+@media (max-width:350px){ label.set input, label.set select{width:96px!important} table{font-size:12px} }
 </style>
 </head>
 <body>
@@ -152,7 +168,7 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
 <div class="screen on" id="sMenu">
   <div class="scroll">
     <h1>Trading Gym</h1>
-    <div class="sub">Short drills on your own NASDAQ moves: <b>how big, when to get out, when to step back</b> - and now <b>where to get in</b>.</div>
+    <div class="sub intro">Short drills on your own NASDAQ moves: <b>how big, when to get out, when to step back</b> - and now <b>where to get in</b>.</div>
     <div class="card" id="lockBox" style="font-size:15px"></div>
     <button class="mbtn" onclick="startDrill()">Size Call drill
       <span>10 snap decisions: you see the chart, your day and your position. BIG, SMALL or EXIT? Scored against your rules, not the luck of the next 10 minutes. About 3 min.</span></button>
@@ -173,7 +189,8 @@ label.set input,label.set select{background:var(--panel2);color:var(--txt);borde
     <button class="mbtn money" onclick="openSwarm()">Swarm trading
       <span>SwarmEngine's opening zone (the first 45 minutes), traded by hand: a real day from 10:10, buy zone, sell zone and the way out on the chart. Long only, tiny units (&pound;0.05 a point), hard stop &pound;50 a trade and &pound;100 a day. Speeds 1x to 20x. Its own page and history.</span></button>
     <button class="mbtn" onclick="openTrain()">Train game
-      <span>The price lines are train tracks: NASDAQ and the 12 stocks in % since 09:31. You start on NASDAQ; when your train crosses another, STAY or JUMP. Every jump moves the stock tracks down a little (leaving NASDAQ twice). Beat NASDAQ - ending on NASDAQ loses.</span></button>
+      <span>The price lines are train tracks: NASDAQ and the 12 stocks in % since 09:31. You start on NASDAQ; when your train crosses another, STAY or JUMP. Every jump moves the stock tracks down a little (leaving NASDAQ twice). Beat NASDAQ - ending on NASDAQ costs 1.4 pts.</span></button>
+    <button class="mbtn" id="bTexts" onclick="menuTexts(true)">What is each exercise?</button>
     <div class="card row" style="justify-content:space-between;font-size:16px"><span><b>Start speed</b><br><span style="color:var(--dim);font-size:14px">Losing day, Sprint, One hour, Full day</span></span>
       <span class="row"><button class="spbtn" onclick="menuSpeed(-1)" aria-label="Slower">&minus;</button><b id="mSpeed" style="min-width:52px;text-align:center;font-size:20px"></b><button class="spbtn" onclick="menuSpeed(1)" aria-label="Faster">+</button></span></div>
     <button class="mbtn money" onclick="startSession('losing')">Losing day
@@ -566,6 +583,10 @@ function lockText(){
 function lockCard(){
   return anyLocked() ? '<div class="card" style="border-color:var(--orange);border-width:2px"><b class="dn" style="font-size:19px">Lockout</b><br>You lost ' + S.lockLoss + ' from your best today. ' + lockText() + '. The Size Call drill stays open.</div>' : '';
 }
+function menuTexts(flip){                                  // 22 Dec 2026: phone menu, exercise texts on / off (remembered)
+  let on = lsGet('sizegym_texts', false); if (flip){ on = !on; lsSet('sizegym_texts', on); }
+  document.querySelector('#sMenu .scroll').classList.toggle('texts', on); $('bTexts').textContent = on ? 'Hide the texts' : 'What is each exercise?';
+}
 function menuLock(){
   lockFresh(); const L = anyLocked(), box = $('lockBox');
   document.querySelectorAll('#sMenu .money').forEach(b => b.disabled = isLocked(exOf(b.getAttribute('onclick'))));
@@ -591,6 +612,7 @@ function drawPieces(k){
 // HELPERS
 // =====================================================================================================
 const $ = id => document.getElementById(id);
+window.addEventListener('DOMContentLoaded', () => { menuTexts(false); if (window.ResizeObserver){ const ro = new ResizeObserver(() => resizeCanvases()); document.querySelectorAll('.screen canvas').forEach(c => ro.observe(c)); } });   // 22 Dec 2026: a chart that changes size is redrawn, not squashed
 function show(id){ document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); if (id==='sGame'||id==='sDrill'||id==='sCB'||id==='sEN'||id==='sSP') setTimeout(resizeCanvases, 0); if (id === 'sMenu'){ menuLock(); showSpeeds(); } }
 function money(v, sign=true){ const s = Math.round(v) || 0; return (sign && s > 0 ? '+' : '') + s.toLocaleString('en-GB'); }
 function cls(v){ v = Math.round(v); return v > 0.0001 ? 'up' : (v < -0.0001 ? 'dn' : 'wh'); }
