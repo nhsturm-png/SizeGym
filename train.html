@@ -403,8 +403,23 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
   }
   // ---------------------------------------------------------------- more: history, rules
   function med(a) { if (!a.length) return NaN; var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.floor(b.length / 2)]; }
+  // 23 Dec 2026: all played days as one file (they live in the browser's own storage, so there is no file to find otherwise)
+  function daysFile() {
+    var d = new Date(), z = function (x) { return (x < 10 ? '0' : '') + x; };
+    var name = 'TrainGame_phone_' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '_' + z(d.getHours()) + z(d.getMinutes()) + '.txt';
+    return new File([JSON.stringify({ app: 'TrainGame', from: 'phone', made: d.toISOString(), settings: SET, days: HIST }, null, 1)], name, { type: 'text/plain' });
+  }
+  function daysSave() {
+    var f = daysFile(), a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 20000); $('dayMsg').textContent = 'Saved in Downloads: ' + f.name;
+  }
+  function daysSend() {                                    // the phone's own share window (Claude, e-mail, Drive ...)
+    var f = daysFile();
+    if (!navigator.canShare || !navigator.canShare({ files: [f] })) { daysSave(); return; }
+    navigator.share({ files: [f], title: f.name }).catch(function (e) { if (e && e.name !== 'AbortError') daysSave(); });
+  }
   function history() {
-    var H = HIST.filter(function (h) { return !h.quit && !h.again; }), n = H.length, s = '<h2>History</h2>';
+    var H = HIST.filter(function (h) { return !h.quit && !h.again; }), n = H.length, s = '<h2>History</h2>' + (HIST.length ? '<div style="display:flex;gap:6px"><button class="btn blue" id="bDaysSend">Send my days</button><button class="btn" id="bDaysSave">Save as file</button></div><div id="dayMsg" style="font-size:13px;color:#ffe14d;padding:4px 2px"></div>' : '');
     if (n) {
       var won = H.filter(function (h) { return h.won; }).length, sc = H.map(function (h) { return h.sc; });
       s += '<div class="card">Beat NASDAQ on <b class="upc">' + won + '</b> of ' + n + ' days (' + (100 * won / n).toFixed(0) + '%). Average ' + money(sc.reduce(function (a, b) { return a + b; }, 0) / n) + ' pts, median ' + money(med(sc)) + '. Jumps a day: median ' + med(H.map(function (h) { return h.jumps; })) + '. Ended on NASDAQ: ' + H.filter(function (h) { return h.end === 'NASDAQ'; }).length + '.</div>';
@@ -415,6 +430,7 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
     HIST.slice().reverse().slice(0, 500).forEach(function (h, q) { s += '<tr><td>' + h.d + (h.again ? ' *' : '') + '</td><td>' + h.end + (h.quit ? ' (left)' : '') + '</td><td>' + h.jumps + '</td><td>' + tradeLegs(h).map(function (l) { return l.out + ', '; }).join('') + (h.exit || (h.legs ? '16:00' : '-')) + '</td><td class="' + (h.won ? 'upc' : 'dnc') + '"><b>' + money(h.sc) + '</b></td><td style="white-space:nowrap">' + rpBtns('me', HIST.length - 1 - q) + '</td></tr>'; });
     s += '</table><p style="color:#b9c3d3;font-size:13px">Stored on this phone (trainphone-history).</p>';
     $('moreBody').innerHTML = s;
+    if (HIST.length) { $('bDaysSend').onclick = daysSend; $('bDaysSave').onclick = daysSave; }
   }
   function rules() {
     $('moreBody').innerHTML = '<h2>Rules</h2>' +
@@ -425,6 +441,7 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
       '<div class="card"><b>EXIT</b> (any time): your score vs NASDAQ is locked at that minute. Getting off a stock costs the jump cost once; getting off NASDAQ: your score minus the jump cost. The rest of the day is shown, with a faint dashed line where your train would have gone.</div>' +
       '<div class="card"><b>Colours</b> (for red-green colour blindness): strong blue, dark orange, light sky blue and light grey, each solid (AAPL NVDA MSFT GOOGL), dashed (AMZN AVGO META TSLA) or dotted (MU GS CAT HD). NASDAQ white, your path yellow.</div>' +
       '<div class="card"><b>Re-enter.</b> After an EXIT you can finish the day or go in again: the next minute all stocks start from NASDAQ\'s level, you are on NASDAQ and can jump at the next real crossing (a train must first have been the gap away). The day\'s score is the sum of all entries, each with its own costs; an entry without a jump costs nothing.</div>' +
+      '<div class="card"><b>Send my days / Save as file</b> (History): all your days with jumps, EXITs and re-entries in one text file. Send opens the phone\'s share window; Save puts it in Downloads.</div>' +
       '<div class="card"><b>Replay</b> (History): &#9654; runs a day you played again with your own jumps and EXIT; <b>Next jump</b> goes straight to the next one; nothing is stored. &#8635; = play the same day again: stored with a *, not counted in the averages.</div>' +
       '<div class="card"><b>Speed.</b> − / + : 0.5 to 8 minutes of the day a second. The chart shows the day so far (wider on the laptop: TrainGame.html).</div>';
   }
